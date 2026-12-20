@@ -16,7 +16,7 @@ What it adds:
 | `/cleandesk:restricted-session` | Does one task with restricted material, with permission, and writes back a clean note. |
 | Guard hook | Before `Read`, `Edit`, `Write`, `Grep`, `Glob` or `Bash` touches a path listed in `.agentignore` (default `restricted/`), Claude Code asks you. Recursive searches that would include such paths are stopped with a hint on how to exclude them. |
 
-The guard needs `python3` on the `PATH`. Set `CLEANDESK_GUARD=deny` to block instead of asking, or
+The guard needs Python 3 on the `PATH` (`python3` or `python`); without it the hook does nothing. Set `CLEANDESK_GUARD=deny` to block instead of asking, or
 `CLEANDESK_GUARD=off` to disable it. It is a guard rail for an honest agent, not a security boundary: for
 hard limits use Claude Code permission rules (`cleandesk sync` writes them) and the sandbox.
 
