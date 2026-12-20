@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows
 - The plugin's skills run the cleandesk release that matches the plugin version (`@v0.1.0`) instead of
   the latest commit, and the plugin README says what the plugin runs, reads and downloads, as the
   Claude plugin directory asks.
+- The README opens with the problem most users meet first: legitimate work flagged by a safety check, or
+  moved to an earlier model, over files the agent loaded on its own.
 
 ## [0.1.0] - 2026-12-20
 

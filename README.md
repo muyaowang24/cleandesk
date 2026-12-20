@@ -17,20 +17,30 @@
   <a href="#claude-code-plugin"><img src="https://img.shields.io/badge/Claude%20Code-plugin-d97757.svg" alt="Claude Code plugin"></a>
 </p>
 
+**Has a safety check stopped an ordinary task, or moved your session to an older model?** Often the trigger is
+not what you typed but a file your agent loaded on its own. The checks review everything the model reads
+([Anthropic](https://support.claude.com/en/articles/15363606)), and Claude Code re-runs a flagged request on an
+earlier model by default, even the first request of a session, which already carries your `CLAUDE.md`
+([docs](https://code.claude.com/docs/en/model-config#automatic-model-fallback)). When the trigger is a file that
+loads at session start, every new session starts flagged again ([what helps](docs/false-positives.md)).
+
 AI coding agents read on their own. Before you type a word, Claude Code, Codex, Cursor, Gemini CLI and
 Copilot load instruction files, the files those import, `CLAUDE.md` files from parent folders, memory,
 skill descriptions and MCP tool definitions. During the session they read notes, papers, data and Git
 history. Everything they read stays in the context, where it
 
+- **is judged as a whole by safety checks**, so legitimate work can be flagged, or moved off the model you
+  chose, over material it never needed ([within limits](#scope-and-non-goals));
 - **costs tokens** on every request, whether or not the task uses it;
 - **competes for attention**: irrelevant context makes answers worse;
-- **can leak or mislead**: secrets, personal data and invisible instructions travel along;
-- **is judged as a whole by safety checks**, so a methodological task can be blocked over material it never
-  needed ([within limits](#scope-and-non-goals)).
+- **can leak or mislead**: secrets, personal data and invisible instructions travel along.
 
-**cleandesk shows you what your agent loads and helps you keep everything else off its desk.** It is a
-method (three tiers, seven rules) and a small toolkit with no dependencies that applies the method to 28
-agents, backed by a [sourced reference](docs/agents.md) of what each one loads and how it keeps files out.
+**cleandesk shows you what your agent loads and helps you keep everything else off its desk:** fewer false
+flags, so legitimate work can stay on the latest model, and fewer tokens spent on material the task does not
+use. It is not a way around safety checks: nothing is renamed, encoded or hidden, and what a task needs stays
+in the context and is checked as before. It is a method (three tiers, seven rules) and a small toolkit with no
+dependencies that applies the method to 28 agents, backed by a [sourced reference](docs/agents.md) of what
+each one loads and how it keeps files out.
 
 <p align="center">
   <img src="docs/assets/audit.svg" width="900" alt="Output of cleandesk audit on a demo project: nine files load at session start, about 4,000 tokens for Claude Code including a CLAUDE.md in a parent folder; findings: an invisible character, a term-list hit, a possible GitHub token and a home-directory path">
@@ -112,11 +122,11 @@ Paste this into Claude Code, Codex or any agent that can run commands:
 
 | | What goes wrong | Evidence |
 |---|---|---|
+| **False positives** | Safety checks read everything the model reads, so a block, or a switch to an earlier model, can come from content you did not type. | The Claude Code tracker holds more than 1,700 issues that quote a usage-policy refusal or a safeguard notice; maintainers point to project context such as `CLAUDE.md` and repository contents. The link to irrelevant context is an inference, not a controlled measurement. |
 | **Focus** | Irrelevant material makes answers worse, and length alone costs accuracy. | One irrelevant sentence lowered accuracy from 95.0 to 72.4 on a math benchmark (Shi et al., 2023). Accuracy fell by between 14% and 85% as inputs grew, even with perfect retrieval (Du et al., 2025). |
 | **Cost** | Always-loaded files are paid for on every request, and agents act on every line. | Repository context files raised coding-agent cost by more than 20% without a general gain in task success (Gloaguen et al., 2026). |
 | **Security** | Auto-loaded files are an attack surface, and an agent that can read everything can be turned into a search engine for secrets. | Invisible Unicode in rules files steered Copilot and Cursor (Pillar Security, 2025). Malware ran locally installed AI command-line tools to inventory secret files on developers' machines (the s1ngularity attack, 2025). |
 | **Privacy** | Secrets and personal data ride along with every request. | Claude Code-assisted commits leaked secrets at 3.2%, against a 1.5% baseline (GitGuardian, 2026; correlational). |
-| **False positives** | Safety checks read everything the model reads, so a block can come from content you did not type. | The Claude Code tracker holds more than 1,700 issues that quote a usage-policy refusal or a safeguard notice; maintainers point to project context such as `CLAUDE.md` and repository contents. The link to irrelevant context is an inference, not a controlled measurement. |
 
 Sources, numbers and caveats: [docs/evidence.md](docs/evidence.md).
 
