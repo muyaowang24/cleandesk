@@ -156,9 +156,7 @@ _GENERIC_USERS = frozenset(
         "shared", "public", "default", "guest", "dev", "developer", "vscode", "node", "app",
     }
 )  # fmt: skip
-_HOME_RE = re.compile(
-    r"(?:/Users/|/home/|[A-Za-z]:\\Users\\|[A-Za-z]:/Users/)([A-Za-z0-9._\-]+)", re.IGNORECASE
-)
+_HOME_RE = re.compile(r"(?:/Users/|/home/|[A-Za-z]:\\Users\\|[A-Za-z]:/Users/)([A-Za-z0-9._\-]+)")
 _EMAIL_RE = re.compile(
     r"(?<![\\\w.%+\-])[A-Za-z0-9._%+\-]+@([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.([A-Za-z]{2,}))\b"
 )
@@ -176,6 +174,14 @@ _EMAIL_IGNORED_DOMAINS = re.compile(
 )
 
 
+def _token_before(text: str, pos: int) -> str:
+    """The run of non-space characters that ends at ``pos``."""
+    start = pos
+    while start > 0 and not text[start - 1].isspace() and text[start - 1] not in "(<[\"'`":
+        start -= 1
+    return text[start:pos]
+
+
 def find_personal(text: str) -> list[Finding]:
     """Home-directory paths with a real-looking user name, and e-mail addresses."""
     findings: list[Finding] = []
@@ -183,6 +189,8 @@ def find_personal(text: str) -> list[Finding]:
         user = match.group(1)
         if user.lower() in _GENERIC_USERS or user.startswith(("<", "$", "{", "%")):
             continue
+        if "://" in _token_before(text, match.start()):
+            continue  # part of a URL such as https://host/users/...
         line = text.count("\n", 0, match.start()) + 1
         findings.append(Finding(line, "personal", "home-directory path with a user name", WARNING))
     for match in _EMAIL_RE.finditer(text):

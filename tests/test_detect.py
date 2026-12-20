@@ -80,6 +80,11 @@ def test_personal_paths_and_emails() -> None:
     assert "jsmith" not in " ".join(f.message for f in findings)
 
 
+def test_paths_inside_urls_are_not_personal() -> None:
+    text = "[Docs](https://example.org/en/users/features/memory/) and https://host/home/guide\n"
+    assert find_personal(text) == []
+
+
 def test_escaped_newlines_and_file_names_are_not_emails() -> None:
     assert find_personal("text = 'line\\n@notes.md' and user@readme.md\n") == []
 
