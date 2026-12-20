@@ -20,5 +20,14 @@ The guard needs Python 3 on the `PATH` (`python3` or `python`); without it the h
 `CLEANDESK_GUARD=off` to disable it. It is a guard rail for an honest agent, not a security boundary: for
 hard limits use deny rules (`cleandesk sync --claude-mode deny`) together with Claude Code's sandbox.
 
-The skills call the `cleandesk` command-line tool when it is available
-(`uvx --from git+https://github.com/muyaowang24/cleandesk cleandesk audit` runs it without installing).
+## What it runs, reads and downloads
+
+- **Guard hook.** Runs `hooks/guard.py` with the local Python 3 before each file tool and shell command. It
+  reads the tool's input and the project's `.agentignore`, writes nothing and makes no network requests.
+- **Skills.** Claude runs the `cleandesk` command-line tool, which reads project files and prints a report;
+  `init`, `sync` and `strip` change files only when you ask for them. If the tool is not installed, the skills
+  run this plugin's own release through uvx or pipx
+  (`uvx --from git+https://github.com/muyaowang24/cleandesk@v0.1.0 cleandesk audit`), which downloads it from
+  github.com and its build tool from pypi.org.
+- **Nothing is sent anywhere.** No telemetry and no accounts; apart from those downloads, nothing leaves your
+  machine.

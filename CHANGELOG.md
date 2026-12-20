@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 
 - New logo and plugin icon: an AI sparkle lights the one page a task needs, while the other files stay in the
   dark. The social preview image uses it too.
+- The plugin's skills run the cleandesk release that matches the plugin version (`@v0.1.0`) instead of
+  the latest commit, and the plugin README says what the plugin runs, reads and downloads, as the
+  Claude plugin directory asks.
 
 ## [0.1.0] - 2026-12-20
 

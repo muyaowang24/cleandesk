@@ -9,8 +9,8 @@ Goal: everything that loads at session start is needed, small and safe.
 
 1. Run the audit and read its report, not the files:
    - `cleandesk audit` if installed; otherwise
-     `uvx --from git+https://github.com/muyaowang24/cleandesk cleandesk audit`
-     or `pipx run --spec git+https://github.com/muyaowang24/cleandesk cleandesk audit`.
+     `uvx --from git+https://github.com/muyaowang24/cleandesk@v0.1.0 cleandesk audit`
+     or `pipx run --spec git+https://github.com/muyaowang24/cleandesk@v0.1.0 cleandesk audit`.
    - Without the CLI, list the files yourself: `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and
      `.claude/rules/*.md` here; `CLAUDE.md` in parent directories; `~/.claude/CLAUDE.md` and
      `~/.claude/rules/`; skill descriptions. Size them with `wc -c` (about 4 characters per token).

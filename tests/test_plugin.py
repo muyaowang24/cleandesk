@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -47,3 +48,17 @@ def test_skills_have_short_matching_front_matter() -> None:
         description = frontmatter.as_text(meta.get("description"))
         assert 40 < len(description) <= MAX_DESCRIPTION, skill
         assert body.strip()
+
+
+def test_launchers_run_the_release_that_matches_the_plugin() -> None:
+    """The Claude plugin directory asks for launchers pinned to an exact version."""
+    refs = [
+        ref
+        for path in sorted(PLUGIN.rglob("*.md"))
+        for ref in re.findall(
+            r"git\+https://github\.com/muyaowang24/cleandesk(@[^\s`'\")]+)?",
+            path.read_text(encoding="utf-8"),
+        )
+    ]
+    assert refs
+    assert all(ref == f"@v{__version__}" for ref in refs), refs
