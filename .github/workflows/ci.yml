@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install .
-      - run: cleandesk audit --project-only --strict
+      - run: cleandesk audit --project-only --all --strict
       - run: cleandesk check --strict
 
   plugin:
@@ -67,3 +67,12 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate ./plugins/cleandesk
       - run: claude plugin validate .
+
+  action:
+    name: Run the GitHub Action on this repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          args: --strict

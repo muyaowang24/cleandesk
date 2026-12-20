@@ -1,0 +1,24 @@
+name: Bug report
+description: Something cleandesk does wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran and what it printed. Remove anything private (paths, names, terms).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and platform
+      placeholder: cleandesk 0.1.0, macOS 15, Python 3.13
+    validations:
+      required: true

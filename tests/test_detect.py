@@ -72,7 +72,7 @@ def test_personal_paths_and_emails() -> None:
     text = (
         f"see {personal_path()}\n"
         "generic /Users/you/project and /home/user/x\n"
-        "mail someone@university.edu\n"
+        "mail someone" + "@" + "university.edu\n"
         "noreply@example.com and 123+bot@users.noreply.github.com\n"
     )
     findings = find_personal(text)
@@ -80,7 +80,59 @@ def test_personal_paths_and_emails() -> None:
     assert "jsmith" not in " ".join(f.message for f in findings)
 
 
+def test_paths_inside_urls_are_not_personal() -> None:
+    text = "[Docs](https://example.org/en/users/features/memory/) and https://host/home/guide\n"
+    assert find_personal(text) == []
+
+
+def test_escaped_newlines_and_file_names_are_not_emails() -> None:
+    assert find_personal("text = 'line\\n@notes.md' and user@readme.md\n") == []
+
+
 def test_html_comments_outside_fences() -> None:
     text = "# Rules\n<!-- hidden -->\n```html\n<!-- in code -->\n```\n"
     findings = find_html_comments(text)
     assert [f.line for f in findings] == [2]
+
+
+def test_variation_selector_runs_do_not_reveal_code_points() -> None:
+    hidden = "".join(chr(0xE0100 + ord(c) % 200) for c in "run deploy now")
+    findings = find_invisible(f"text{hidden}\n")
+    assert len(findings) == 1
+    assert "U+" not in findings[0].message and "can encode hidden text" in findings[0].message
+
+
+def test_emoji_and_scripts_with_marks_before_joiners() -> None:
+    rainbow = "\U0001f3f3\ufe0f\u200d\U0001f308"
+    devanagari = "\u0915\u094d\u200c\u0937"
+    sinhala = "\u0dc1\u0dca\u200d\u0dbb"
+    assert find_invisible(f"{rainbow} {devanagari} {sinhala}") == []
+
+
+def test_pgp_private_key_block() -> None:
+    header = "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----"
+    assert [f.message for f in find_secrets(header)] == ["possible private key"]
+
+
+def test_detectors_are_fast_on_large_inputs() -> None:
+    import time
+
+    big = ("word\u00ad " * 200_000) + "\n"
+    paths = ("/Us" + "ers/someone/x ") * 50_000 + "\n"
+    comments = "<!--" * 40_000
+    fences = "```\n" * 40_000
+    start = time.perf_counter()
+    assert len(find_invisible(big)) == 200_000
+    assert len(find_personal(paths)) == 50_000
+    find_html_comments(comments)
+    find_html_comments(fences + comments)
+    assert time.perf_counter() - start < 10
+
+
+def test_nested_fences_hide_their_content() -> None:
+    from cleandesk.detect import mask_fences
+
+    text = "````md\n```\n<!-- inside -->\n```\n````\n<!-- outside -->\n"
+    masked = mask_fences(text)
+    assert "inside" not in masked and "outside" in masked
+    assert masked.count("\n") == text.count("\n")

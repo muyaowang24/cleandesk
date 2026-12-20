@@ -15,10 +15,12 @@ from cleandesk.detect import (
     INFO,
     WARNING,
     Finding,
+    LineIndex,
     find_html_comments,
     find_invisible,
     find_personal,
     find_secrets,
+    mask_fences,
 )
 from cleandesk.ignorefile import IgnoreSpec
 from cleandesk.project import READABLE_DOCUMENTS, Project, git_files, read_text
@@ -85,7 +87,6 @@ class AuditReport:
         return sum(1 for _, f in self.all_findings() if f.severity == severity)
 
 
-_FENCE_RE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.DOTALL | re.MULTILINE)
 _CODE_SPAN_RE = re.compile(r"`[^`\n]*`")
 _IMPORT_RE = re.compile(r"(?<![\w@`'\"/])@((?:\\ |[^\s`'\"()\[\]<>])+)")
 
@@ -96,15 +97,32 @@ def find_imports(text: str) -> list[tuple[int, str]]:
     def blank(match: re.Match[str]) -> str:
         return re.sub(r"[^\n]", " ", match.group(0))
 
-    masked = _CODE_SPAN_RE.sub(blank, _FENCE_RE.sub(blank, text))
+    masked = _CODE_SPAN_RE.sub(blank, mask_fences(text))
+    index = LineIndex(masked)
     out: list[tuple[int, str]] = []
     for match in _IMPORT_RE.finditer(masked):
         raw = match.group(1).rstrip(".,;:!?)")
-        if "/" not in raw and "." not in raw and not raw.startswith("~"):
-            continue  # an @mention such as @user, not a path
-        line = masked.count("\n", 0, match.start()) + 1
-        out.append((line, raw.replace("\\ ", " ")))
+        if any(ch in raw for ch in "*?["):
+            continue  # a glob mention such as @docs/*.md, not an import
+        explicit = raw.startswith(("./", "../", "~/", "/"))
+        if not explicit and "." not in raw.rsplit("/", 1)[-1]:
+            continue  # a mention (@user) or a package name (@scope/name), not a file
+        out.append((index.line(match.start()), raw.replace("\\ ", " ")))
     return out
+
+
+def _note(entry: LoadedFile, finding: Finding) -> None:
+    """Add a finding once (imports can be followed again for new readers)."""
+    if finding not in entry.findings:
+        entry.findings.append(finding)
+
+
+def _safe_resolve(path: Path) -> Path | None:
+    """``path.resolve()``, or None for symbolic-link loops and similar errors."""
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return None
 
 
 def claude_project_dir_name(root: Path) -> str:
@@ -127,7 +145,7 @@ class Auditor:
         self.terms = terms
         self.report = AuditReport(root=project.root, budget=project.config.budget)
         self.report.terms_source = terms.source if terms else None
-        self._seen: set[Path] = set()
+        self._entries: dict[Path, LoadedFile] = {}
         self._shared: set[str] | None = None
         self._shared_all = False
 
@@ -135,23 +153,43 @@ class Auditor:
 
     def run(self, scan_all: bool = False) -> AuditReport:
         root = self.project.root
+        parents = list(self._parent_files())
         has_claude_md = any((root / name).is_file() for name in registry.CLAUDE_FILES)
-        has_claude_md |= any(self._parent_claude_files())
+        has_claude_md |= any("claude" in agents for _, agents in parents)
 
+        found: dict[Path, tuple[set[str], registry.Classifier, str]] = {}
         for source in registry.PROJECT_SOURCES:
-            agents = source.agents
-            if source.pattern == "AGENTS.md" and not has_claude_md:
-                agents = (*agents, "claude")
             for path in self._glob(root, source.pattern):
-                self._add(path, "project", agents, source.classify, note=source.note)
+                agents, _, _ = found.setdefault(path, (set(), source.classify, source.note))
+                agents.update(source.agents)
+        for agent, names in registry.FIRST_MATCH.items():
+            first = next((root / n for n in names if (root / n).is_file()), None)
+            if first is not None:
+                found.setdefault(first, (set(), registry.always, ""))[0].add(agent)
+        agents_md = root / "AGENTS.md"
+        if not has_claude_md and agents_md in found:
+            found[agents_md][0].add("claude")
+        order = {agent_id: i for i, agent_id in enumerate(registry.AGENTS)}
+        for path, (agents, classify, note) in found.items():
+            ordered = tuple(sorted(agents, key=lambda a: order.get(a, len(order))))
+            self._add(path, "project", ordered, classify, note=note)
 
         if self.include_home:
-            for path in self._parent_claude_files():
-                self._add(path, "parent", ("claude",), registry.always)
+            for path, readers in parents:
+                self._add(path, "parent", readers, registry.always)
+            for raw, readers in registry.SYSTEM_FILES.items():
+                system = Path(raw)
+                if system.is_file():
+                    self._add(system, "managed", readers, registry.always)
             for source in registry.HOME_SOURCES:
                 base, pattern = self.home, source.pattern.removeprefix("~/")
                 for path in self._glob(base, pattern):
                     self._add(path, "home", source.agents, source.classify)
+            for agent, names in registry.HOME_FIRST_MATCH.items():
+                candidates = (self.home / n.removeprefix("~/") for n in names)
+                first = next((c for c in candidates if c.is_file()), None)
+                if first is not None:
+                    self._add(first, "home", (agent,), registry.always)
             self._add_memory()
             self._add_skills(self.home / ".claude" / "skills", "home")
             self._add_subagents(self.home / ".claude" / "agents", "home")
@@ -166,15 +204,26 @@ class Auditor:
             self._scan_all()
         return self.report
 
-    def _parent_claude_files(self) -> Iterable[Path]:
-        """CLAUDE.md and CLAUDE.local.md in every directory above the root (not ``/``)."""
+    def _parent_files(self) -> Iterable[tuple[Path, tuple[str, ...]]]:
+        """Instruction files in the directories above the root, with the agents that read them.
+
+        Claude Code reads up to the filesystem root (not ``/`` itself); OpenCode and Amp stop at
+        the home directory.
+        """
+        home = self.home.resolve()
         for directory in self.project.root.parents:
             if directory.parent == directory:
                 break
-            for name in ("CLAUDE.md", "CLAUDE.local.md"):
+            within_home = directory == home or home in directory.parents
+            for name, readers in registry.PARENT_FILES.items():
                 path = directory / name
-                if path.is_file():
-                    yield path
+                if not path.is_file():
+                    continue
+                agents = tuple(
+                    a for a in readers if within_home or a in registry.PARENT_AGENTS_ABOVE_HOME
+                )
+                if agents:
+                    yield path, agents
 
     def _glob(self, base: Path, pattern: str) -> list[Path]:
         if not any(ch in pattern for ch in "*?["):
@@ -186,7 +235,13 @@ class Auditor:
         if not start.is_dir():
             return []
         found: list[Path] = []
-        for dirpath, dirnames, filenames in os.walk(start):
+        seen: set[str] = set()
+        for dirpath, dirnames, filenames in os.walk(start, followlinks=True):
+            real = os.path.realpath(dirpath)
+            if real in seen:
+                dirnames[:] = []
+                continue
+            seen.add(real)
             dirnames[:] = sorted(d for d in dirnames if d not in (".git", "node_modules"))
             for name in sorted(filenames):
                 path = Path(dirpath) / name
@@ -218,14 +273,25 @@ class Auditor:
         text: str | None = None,
         when: str | None = None,
     ) -> LoadedFile | None:
-        resolved = path.resolve()
-        if resolved in self._seen:
+        resolved = _safe_resolve(path)
+        if resolved is None:
             return None
-        self._seen.add(resolved)
+        existing = self._entries.get(resolved)
+        if existing is not None:  # loaded another way too: count it once, for every reader
+            added = tuple(a for a in agents if a not in existing.agents)
+            existing.agents = (*existing.agents, *added)
+            importing = tuple(a for a in added if registry.IMPORT_DEPTH.get(a, 0) > depth)
+            if importing:  # new readers that follow imports: credit what they import too
+                known, _ = read_text(path, self.project.config.max_bytes)
+                if known is not None:
+                    self._follow_imports(existing, known, importing, depth)
+            return None
         if text is None:
-            text, _reason = read_text(path, self.project.config.max_bytes)
+            text, reason = read_text(path, self.project.config.max_bytes)
             if text is None:
-                return None
+                return self._add_unreadable(
+                    path, resolved, scope, agents, reason=reason, imported_by=imported_by
+                )
         entry = LoadedFile(
             path=path,
             display=self._display(path),
@@ -247,19 +313,60 @@ class Auditor:
                     Finding(
                         0,
                         "terms",
-                        f"{entry.term_hits} term-list hit(s) in an auto-loaded file",
+                        f"{entry.term_hits} term-list hit{'s' if entry.term_hits != 1 else ''} "
+                        "in a file loaded every session",
                         ERROR,
                     )
                 )
         self.report.files.append(entry)
-        importing = [a for a in agents if a in registry.IMPORT_DEPTH]
-        if importing and depth < max(registry.IMPORT_DEPTH[a] for a in importing):
-            self._follow_imports(entry, text, tuple(importing), depth)
+        self._entries[resolved] = entry
+        # Follow imports one level deeper, for the agents whose import depth reaches it.
+        importing = tuple(a for a in agents if registry.IMPORT_DEPTH.get(a, 0) > depth)
+        if importing:
+            self._follow_imports(entry, text, importing, depth)
+        return entry
+
+    def _add_unreadable(
+        self,
+        path: Path,
+        resolved: Path,
+        scope: str,
+        agents: tuple[str, ...],
+        *,
+        reason: str | None,
+        imported_by: str | None,
+    ) -> LoadedFile:
+        """List a file that loads but cannot be inspected, so that its cost stays visible."""
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = 0
+        if reason == "too large":
+            message = (
+                f"{size:,} bytes, too large to inspect (limit {self.project.config.max_bytes:,})"
+            )
+        elif reason == "binary":
+            message = "not plain UTF-8 text; not inspected"
+        else:
+            message = "cannot be read; not inspected"
+        entry = LoadedFile(
+            path=path,
+            display=self._display(path),
+            scope=scope,
+            agents=agents,
+            when=registry.ALWAYS,
+            tokens=size // 4,
+            imported_by=imported_by,
+            findings=[Finding(0, "unreadable", message, WARNING)],
+        )
+        self.report.files.append(entry)
+        self._entries[resolved] = entry
         return entry
 
     def _is_shared(self, path: Path) -> bool:
         """True for project files that Git would commit (personal data there gets published)."""
-        rel = self._relative_to_root(path.resolve())
+        resolved = _safe_resolve(path)
+        rel = self._relative_to_root(resolved) if resolved is not None else None
         if rel is None:
             return False
         if self._shared is None:
@@ -290,19 +397,20 @@ class Auditor:
     ) -> None:
         base = entry.path.parent
         for line, raw in find_imports(text):
-            target = Path(raw).expanduser() if raw.startswith("~") else base / raw
             try:
-                target = target.resolve()
-            except OSError:
+                candidate = Path(raw).expanduser() if raw.startswith("~") else base / raw
+            except RuntimeError:  # ~name for a user that does not exist
+                candidate = base / raw
+            target = _safe_resolve(candidate)
+            if target is None:
+                _note(entry, Finding(line, "import", "import target not found", WARNING))
                 continue
             rel = self._relative_to_root(target)
             if rel is not None and self.project.is_offdesk(rel):
-                entry.findings.append(
-                    Finding(line, "import", f"imports an off-desk path ({rel})", ERROR)
-                )
+                _note(entry, Finding(line, "import", f"imports an off-desk path ({rel})", ERROR))
                 continue
             if not target.is_file():
-                entry.findings.append(Finding(line, "import", "import target not found", WARNING))
+                _note(entry, Finding(line, "import", "import target not found", WARNING))
                 continue
             note = "" if rel is not None else "outside the project"
             self._add(
@@ -338,7 +446,7 @@ class Auditor:
             ("claude",),
             registry.always,
             text=head,
-            note="auto memory index (first 200 lines or 25 KB)",
+            note="memory index: first 200 lines or 25 KB",
         )
 
     def _add_skills(self, directory: Path, scope: str) -> None:
@@ -362,8 +470,7 @@ class Auditor:
                 ("claude",),
                 registry.always,
                 text=listing,
-                note=f"name and description load at start; body (~{estimate_tokens(body):,} "
-                "tokens) on use",
+                note=f"description only; body ~{estimate_tokens(body):,} tokens on use",
             )
 
     def _add_subagents(self, directory: Path, scope: str) -> None:
@@ -385,7 +492,7 @@ class Auditor:
                 ("claude",),
                 registry.always,
                 text=listing,
-                note="description loads at start",
+                note="description only",
             )
 
     def _read_mcp(self) -> None:
@@ -394,18 +501,20 @@ class Auditor:
             if not path.is_file():
                 continue
             try:
-                data = json.loads(path.read_text(encoding="utf-8"))
+                data = json.loads(path.read_text(encoding="utf-8-sig"))
             except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
                 continue
             servers = data.get("mcpServers") or data.get("servers") or {}
             if isinstance(servers, dict) and servers:
                 self.report.mcp_servers[rel] = sorted(servers)
 
     def _scan_all(self) -> None:
-        loaded = {f.path.resolve() for f in self.report.files}
-        for rel in self.project.files():
+        loaded = {_safe_resolve(f.path) for f in self.report.files}
+        for rel in self.project.files(include_offdesk=True):
             path = self.project.root / rel
-            if path.resolve() in loaded:
+            if _safe_resolve(path) in loaded:
                 continue
             text, _ = read_text(path, self.project.config.max_bytes)
             if text is None:

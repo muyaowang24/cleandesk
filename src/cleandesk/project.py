@@ -13,7 +13,7 @@ from typing import Any
 from cleandesk.ignorefile import IgnoreSpec, normalize
 
 AGENTIGNORE = ".agentignore"
-DEFAULT_RESTRICTED = "restricted/"
+DEFAULT_RESTRICTED = "/restricted/"
 CONFIG_FILES = ("cleandesk.toml", ".cleandesk.toml")
 
 # Directories that are never worth walking when the project is not a Git repository.
@@ -42,7 +42,7 @@ BINARY_EXTENSIONS = frozenset(
     {
         ".7z", ".a", ".bin", ".bmp", ".bz2", ".class", ".db", ".dll", ".doc", ".docx", ".dylib",
         ".eot", ".exe", ".feather", ".gif", ".gz", ".h5", ".hdf5", ".ico", ".jar", ".jpeg",
-        ".jpg", ".key", ".mov", ".mp3", ".mp4", ".npy", ".npz", ".numbers", ".o", ".otf",
+        ".jpg", ".mov", ".mp3", ".mp4", ".npy", ".npz", ".numbers", ".o", ".otf",
         ".pages", ".parquet", ".pdf", ".pickle", ".pkl", ".png", ".ppt", ".pptx", ".psd",
         ".pyc", ".rar", ".rdata", ".rds", ".so", ".sqlite", ".tar", ".tgz", ".tif", ".tiff",
         ".ttf", ".wav", ".webp", ".whl", ".woff", ".woff2", ".xls", ".xlsx", ".xz", ".zip",
@@ -68,7 +68,6 @@ class Config:
     terms: str | None = None
     budget: int = 0
     max_bytes: int = DEFAULT_MAX_BYTES
-    restricted: list[str] = field(default_factory=list)
     targets: list[str] = field(default_factory=list)
     claude_mode: str = "ask"
     source: str | None = None
@@ -85,7 +84,10 @@ class Config:
         if data is None:
             pyproject = root / "pyproject.toml"
             if pyproject.is_file():
-                tool = _read_toml(pyproject).get("tool", {})
+                try:
+                    tool = _read_toml(pyproject).get("tool", {})
+                except ConfigError:
+                    tool = {}  # a broken pyproject.toml is not ours to report
                 if isinstance(tool, dict) and isinstance(tool.get("cleandesk"), dict):
                     data, source = tool["cleandesk"], "pyproject.toml [tool.cleandesk]"
         if data is None:
@@ -94,7 +96,7 @@ class Config:
 
     @classmethod
     def _from_dict(cls, data: dict[str, Any], source: str | None) -> Config:
-        known = {"terms", "budget", "max_bytes", "restricted", "targets", "claude_mode"}
+        known = {"terms", "budget", "max_bytes", "targets", "claude_mode"}
         unknown = sorted(set(data) - known)
         if unknown:
             raise ConfigError(f"{source}: unknown setting(s): {', '.join(unknown)}")
@@ -105,8 +107,6 @@ class Config:
             cfg.budget = _expect(data, "budget", int, source)
         if "max_bytes" in data:
             cfg.max_bytes = _expect(data, "max_bytes", int, source)
-        if "restricted" in data:
-            cfg.restricted = _expect_str_list(data, "restricted", source)
         if "targets" in data:
             cfg.targets = _expect_str_list(data, "targets", source)
         if "claude_mode" in data:
@@ -139,6 +139,18 @@ def _expect_str_list(data: dict[str, Any], key: str, source: str | None) -> list
     return list(value)
 
 
+def refuse_home(root: Path) -> None:
+    """Never write project files into the home directory: its .claude/settings.json is global."""
+    try:
+        is_home = root.resolve() == Path.home().resolve()
+    except (OSError, RuntimeError):
+        is_home = False
+    if is_home:
+        raise ConfigError(
+            f"{root} is your home directory; run cleandesk inside a project (or pass -C DIR)"
+        )
+
+
 def find_root(start: Path) -> Path:
     """Return the nearest ancestor of ``start`` that contains ``.git``, else ``start``."""
     start = start.resolve()
@@ -162,7 +174,7 @@ class Project:
     def load(cls, start: Path, extra_offdesk: Iterable[str] = ()) -> Project:
         root = find_root(start)
         config = Config.load(root)
-        spec, source = load_offdesk(root, [*config.restricted, *extra_offdesk])
+        spec, source = load_offdesk(root, extra_offdesk)
         return cls(
             root=root,
             config=config,
@@ -172,18 +184,36 @@ class Project:
         )
 
     def rel(self, path: Path) -> str:
-        """Return ``path`` relative to the root with ``/`` separators."""
-        return normalize(os.path.relpath(path, self.root))
+        """Return ``path`` relative to the root with ``/`` separators ("" for the root)."""
+        rel = normalize(os.path.relpath(path, self.root))
+        return "" if rel == "." else rel
 
     def is_offdesk(self, rel: str, is_dir: bool = False) -> bool:
         return self.offdesk.match(rel, is_dir)
 
-    def files(self, include_ignored: bool = False) -> list[str]:
-        """List on-desk files (relative paths): Git-visible files, or a walk of the tree."""
+    def files(self, include_ignored: bool = False, include_offdesk: bool = False) -> list[str]:
+        """Working files (relative paths): Git-visible files, or a walk of the tree.
+
+        Off-desk paths (listed in .agentignore) are left out unless ``include_offdesk``.
+        """
         names = None if include_ignored else git_files(self.root) if self.is_git else None
         if names is None:
             names = list(walk_files(self.root))
-        return sorted(n for n in names if n != ".git" and not self.is_offdesk(n))
+        return sorted(
+            n for n in names if n != ".git" and (include_offdesk or not self.is_offdesk(n))
+        )
+
+    def offdesk_dirs(self) -> list[str]:
+        """Plain directory names among the off-desk patterns (``restricted/`` -> ``restricted``)."""
+        names: list[str] = []
+        for pattern in self.offdesk.patterns:
+            text = pattern.text.strip()
+            if pattern.negated or not pattern.dir_only or any(c in text for c in "*?["):
+                continue
+            name = text.strip("/")
+            if name and "/" not in name and name not in names:
+                names.append(name)
+        return names
 
 
 def load_offdesk(root: Path, extra: Iterable[str] = ()) -> tuple[IgnoreSpec, str | None]:
@@ -219,12 +249,23 @@ def git_files(root: Path) -> list[str] | None:
 
 
 def walk_files(root: Path) -> Iterable[str]:
-    """Walk the tree, skipping version-control and dependency directories."""
+    """Walk the tree, skipping version-control and dependency directories.
+
+    Used when Git is not available. The root's .gitignore is honored, so that the result stays
+    close to what Git would list.
+    """
+    ignored = IgnoreSpec.from_file(root / ".gitignore")
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         base = Path(dirpath)
+        rel_dir = normalize(os.path.relpath(base, root)) if base != root else ""
+        prefix = f"{rel_dir}/" if rel_dir else ""
+        dirnames[:] = sorted(
+            d for d in dirnames if d not in SKIP_DIRS and not ignored.match(prefix + d, True)
+        )
         for name in sorted(filenames):
-            yield normalize(os.path.relpath(base / name, root))
+            rel = prefix + name
+            if not ignored.match(rel):
+                yield rel
 
 
 def read_text(path: Path, max_bytes: int = DEFAULT_MAX_BYTES) -> tuple[str | None, str | None]:

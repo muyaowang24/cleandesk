@@ -3,7 +3,7 @@
 # (Claude Code permission rules, .cursorignore, .geminiignore, .aiignore, ...).
 
 # Restricted area: originals that everyday tasks do not need (see {dir}/README.md)
-{dir}/
+/{dir}/
 
 # Secrets and credentials: agents never need these
 .env

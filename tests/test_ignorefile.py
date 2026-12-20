@@ -142,3 +142,11 @@ def test_agrees_with_git_check_ignore(tmp_path: Path) -> None:
     ours = spec(*DIFFERENTIAL_PATTERNS)
     for rel in DIFFERENTIAL_FILES:
         assert ours.match(rel) == (rel in ignored_by_git), rel
+
+
+def test_byte_order_mark_and_invalid_ranges(tmp_path: Path) -> None:
+    path = tmp_path / ".agentignore"
+    path.write_bytes(b"\xef\xbb\xbfrestricted/\nlog[z-a].txt\ncaf\xe9/\n")
+    spec = IgnoreSpec.from_file(path)
+    assert spec.match("restricted/a.md")
+    assert spec.match("log[z-a].txt") and not spec.match("logb.txt")

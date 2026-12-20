@@ -18,4 +18,4 @@ Rules for AI agents (the project instruction file repeats them):
 | `data/` | raw data files | no |
 | `terms.txt` | term list for `cleandesk scan` (one regular expression per line) | no |
 
-Everything else in the project cites by author and year and points here.
+Everything else in the project cites by authors and year and points here.

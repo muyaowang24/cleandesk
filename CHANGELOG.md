@@ -8,18 +8,32 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- `cleandesk audit`: lists every file that AI coding agents load without being asked
-  (instruction files and their `@` imports, parent-directory and home files, Claude Code
-  memory, skill and subagent descriptions), estimates tokens per agent, and flags invisible
-  Unicode, likely secrets, personal paths and e-mail addresses, imports of off-desk paths,
-  term-list hits, MCP servers and readable documents. Supports `--json`, `--budget`, `--all`.
+- `cleandesk audit`: lists every file that AI coding agents load without being asked (instruction
+  files and their `@` imports, parent-directory, managed and home files, Claude Code memory, skill
+  and subagent descriptions), estimates tokens per agent, and flags invisible Unicode, likely
+  secrets, personal paths and e-mail addresses in files Git would publish, imports of off-desk
+  paths, term-list hits, files too large or unreadable to inspect, MCP servers and readable
+  documents. Supports `--json`, `--budget`, `--all` (every file Git would publish), `--strict`
+  and `--verbose`.
+- Coverage of 28 agents, including agents that read only the first of several files (Codex, Zed,
+  Roo Code, Continue, Kilo Code, OpenCode, Amp, Warp) and files read by several agents.
 - `cleandesk scan`: counts term-list hits in file contents and names; never prints a term or a
-  match (terms are referred to by line number).
+  match (terms are referred to by line number, and file names are shown with terms masked).
 - `cleandesk check`: one gate for CI and pre-commit (terms, auto-loaded files, ignore files).
-- `cleandesk sync`: writes the patterns of `.agentignore` into each agent's exclusion settings
-  (Claude Code permission rules, `.cursorignore`, `.geminiignore`, `.aiignore` and others).
+- `cleandesk sync`: writes the patterns of `.agentignore` into each agent's exclusion settings:
+  Claude Code permission rules (secret files always denied; the rules it adds are recorded and
+  removed again when they go stale), `.cursorignore`, `.geminiignore`, `.aiexclude`, `.aiignore`,
+  `.devinignore`, `.kiroignore` and others, keeping the user's own content.
 - `cleandesk init`: scaffolds a restricted area, `.agentignore`, Git ignore entries and access
-  rules in the instruction file.
+  rules in the instruction file; refuses to run in the home directory.
+- `cleandesk strip`: removes the invisible characters `audit` reports, printing only counts.
 - `cleandesk guard`: a Claude Code PreToolUse hook that asks before off-desk paths are read and
-  stops recursive searches that would include them.
+  stops content searches (Grep, `grep -r`, `rg`, `git grep`) that would include them.
 - `cleandesk agents`: lists the supported agents and the files each one loads.
+- Claude Code plugin and marketplace in this repository: `/cleandesk:audit`, `/cleandesk:migrate`
+  and `/cleandesk:restricted-session` skills, and the guard as a PreToolUse hook.
+- pre-commit hooks (`cleandesk-check`, `cleandesk-audit`, `cleandesk-sync`) and a composite GitHub
+  Action that runs `cleandesk check`, with the term list from a secret.
+- Templates for instruction files (Cursor, Copilot), Claude Code settings, CI and pre-commit.
+- Documentation: guide, agent reference with sources, evidence, false positives, cases, CLI
+  reference and FAQ.

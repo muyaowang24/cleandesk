@@ -1,0 +1,21 @@
+# .github/workflows/cleandesk.yml: check what AI agents load from this repository.
+name: cleandesk
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: muyaowang24/cleandesk@v0.1.0
+        with:
+          args: --strict
+          # Optional: keep the term list out of the repository and pass it as a secret.
+          terms: ${{ secrets.CLEANDESK_TERMS }}

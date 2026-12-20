@@ -132,12 +132,17 @@ def parse_line(line: str) -> Pattern | None:
         return None
     body = _translate(text)
     regex = body if anchored else "(?:.*/)?" + body
+    try:
+        compiled = re.compile(regex, re.DOTALL)
+    except re.error:  # for example a reversed range such as [z-a]: match the text literally
+        literal = re.escape(text)
+        compiled = re.compile(literal if anchored else "(?:.*/)?" + literal, re.DOTALL)
     return Pattern(
         text=line.strip(),
         negated=negated,
         dir_only=dir_only,
         anchored=anchored,
-        regex=re.compile(regex, re.DOTALL),
+        regex=compiled,
     )
 
 
@@ -148,6 +153,14 @@ def normalize(path: str) -> str:
         p = p[2:]
     p = re.sub(r"/+", "/", p)
     return p.strip("/")
+
+
+def read_lines(path: Path) -> list[str]:
+    """Lines of a text file, tolerating a byte order mark and invalid UTF-8."""
+    try:
+        return path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    except OSError:
+        return []
 
 
 class IgnoreSpec:
@@ -164,7 +177,7 @@ class IgnoreSpec:
     def from_file(cls, path: Path) -> IgnoreSpec:
         if not path.is_file():
             return cls()
-        return cls.from_lines(path.read_text(encoding="utf-8", errors="replace").splitlines())
+        return cls.from_lines(read_lines(path))
 
     def __bool__(self) -> bool:
         return bool(self.patterns)

@@ -32,7 +32,9 @@ def test_manifest_and_marketplace_agree() -> None:
 def test_hook_points_at_the_bundled_guard() -> None:
     hooks = load_json(PLUGIN / "hooks" / "hooks.json")["hooks"]["PreToolUse"]
     commands = [h["command"] for group in hooks for h in group["hooks"]]
-    assert commands == ['python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"']
+    assert len(commands) == 1
+    assert '"${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"' in commands[0]
+    assert "|| exit 0" in commands[0]  # no Python: stay out of the way instead of failing
     assert (PLUGIN / "hooks" / "guard.py").is_file()
 
 

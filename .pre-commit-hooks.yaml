@@ -1,0 +1,21 @@
+- id: cleandesk-check
+  name: cleandesk check
+  description: Fail on term-list hits, unsafe files that agents load automatically, and stale agent ignore files.
+  entry: cleandesk check
+  language: python
+  pass_filenames: true
+  require_serial: true
+- id: cleandesk-audit
+  name: cleandesk audit
+  description: Audit the files AI coding agents load automatically from this project.
+  entry: cleandesk audit --project-only
+  language: python
+  pass_filenames: false
+  always_run: true
+- id: cleandesk-sync
+  name: cleandesk sync --check
+  description: Check that each agent's ignore settings match .agentignore.
+  entry: cleandesk sync --check
+  language: python
+  pass_filenames: false
+  files: (^|/)\.agentignore$|ignore$|^\.claude/settings\.json$

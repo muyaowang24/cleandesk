@@ -21,10 +21,12 @@ Commit before you start and after each step that changes files.
 6. Rewrite working files. Notes cite by authors and year and point to `restricted/sources.md`. Code and
    result tables use identifiers that name the technical or statistical role. Scripts read
    `restricted/data/`, print summaries only, and stop with a pointer to `sources.md` when a file is missing.
-7. Verify. `cleandesk audit`, `cleandesk scan` (expect no hits outside `restricted/`) and `cleandesk check`.
+7. Outside the project. Ask the user before touching global instruction files (`~/.claude/CLAUDE.md`,
+   `~/.codex/AGENTS.md` and similar), skills or memory; they load in every project.
+8. Verify. `cleandesk audit`, `cleandesk scan` (expect no hits outside `restricted/`) and `cleandesk check`.
    Commit with a message that marks the boundary, such as "Isolate restricted material". Older history counts
    as restricted; do not rewrite it.
-8. Ask the user to end this session, since its context holds the old material, and to continue in a new one.
+9. Ask the user to end this session, since its context holds the old material, and to continue in a new one.
 
 Use the accurate terms of the discipline the work belongs to. Leaving out what tasks do not use is the
 point; inventing euphemisms or code words is not.

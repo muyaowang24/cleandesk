@@ -44,9 +44,27 @@ def test_init_adds_directory_to_existing_agentignore(make_tree: MakeTree) -> Non
     project = load(root)
     plan = plan_init(project, instructions=["CLAUDE.md"])
     change = next(c for c in plan.changes if c.path == ".agentignore")
-    assert change.new == "secrets/\n\nrestricted/\n"
+    assert change.new == "secrets/\n\n/restricted/\n"
 
 
 def test_invalid_directory_name(make_tree: MakeTree) -> None:
     with pytest.raises(ScaffoldError):
         plan_init(load(make_tree({})), directory="../escape")
+
+
+def test_section_goes_only_into_agents_md_when_claude_md_imports_it(make_tree: MakeTree) -> None:
+    root = make_tree({"CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": "# Shared\n"})
+    project = load(root)
+    apply_init(project, plan_init(project))
+    assert (root / "CLAUDE.md").read_text(encoding="utf-8") == "@AGENTS.md\n"
+    assert RULES_HEADING in (root / "AGENTS.md").read_text(encoding="utf-8")
+
+
+def test_refuses_the_home_directory(make_tree: MakeTree, monkeypatch: pytest.MonkeyPatch) -> None:
+    from cleandesk.project import ConfigError
+
+    root = make_tree({})
+    monkeypatch.setenv("HOME", str(root))
+    monkeypatch.setenv("USERPROFILE", str(root))
+    with pytest.raises(ConfigError, match="home directory"):
+        plan_init(load(root))

@@ -2,10 +2,12 @@
 
 Every detector returns positions and kinds, never the offending text: an agent may run these
 checks, and printing a secret or a hidden instruction would put it into the agent's context.
+All detectors run in time linear in the size of the text (plus a logarithmic line lookup).
 """
 
 from __future__ import annotations
 
+import bisect
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -21,6 +23,16 @@ class Finding:
     kind: str
     message: str
     severity: str
+
+
+class LineIndex:
+    """Map character offsets to 1-based line numbers."""
+
+    def __init__(self, text: str) -> None:
+        self._starts = [i + 1 for i, ch in enumerate(text) if ch == "\n"]
+
+    def line(self, pos: int) -> int:
+        return bisect.bisect_right(self._starts, pos) + 1
 
 
 # Invisible or direction-changing characters. U+FE0E/U+FE0F (emoji presentation) are omitted
@@ -50,9 +62,11 @@ _INVISIBLE: list[tuple[int, int, str]] = [
     (0xE0100, 0xE01EF, "variation selector"),
 ]
 _INVISIBLE_RE = re.compile(
-    "[" + "".join(f"\\U{lo:08x}-\\U{hi:08x}" for lo, hi, _ in _INVISIBLE) + "]"
+    "[" + "".join(f"\\U{lo:08x}-\\U{hi:08x}" for lo, hi, _ in _INVISIBLE) + "]+"
 )
 _BLACK_FLAG = 0x1F3F4  # emoji flags of subdivisions use tag characters after U+1F3F4
+_PRESENTATION = (0xFE0E, 0xFE0F)
+_MAX_LISTED_CODE_POINTS = 3  # longer runs are summarized, so hidden text cannot be read back
 
 
 def _invisible_name(cp: int) -> str:
@@ -70,45 +84,79 @@ def _is_visible_neighbor(ch: str) -> bool:
     return (ord(ch) > 0x7F and cat.startswith("L")) or cat == "So" or ord(ch) >= 0x1F000
 
 
+def _neighbor_before(text: str, start: int) -> str:
+    """The character before ``start``, skipping combining marks and presentation selectors."""
+    i = start - 1
+    while i >= 0 and (
+        ord(text[i]) in _PRESENTATION or unicodedata.category(text[i]) in ("Mn", "Mc", "Me")
+    ):
+        i -= 1
+    return text[i] if i >= 0 else ""
+
+
+def _suspicious_runs(text: str) -> list[tuple[int, int]]:
+    """``(start, end)`` of each run of invisible characters that has no ordinary use."""
+    runs: list[tuple[int, int]] = []
+    for match in _INVISIBLE_RE.finditer(text):
+        start, end = match.span()
+        run = match.group(0)
+        after = text[end] if end < len(text) else ""
+        if ord(run[0]) == 0xFEFF and start == 0 and len(run) == 1:
+            continue  # byte order mark at the start of a file
+        if all(ord(c) in (0x200C, 0x200D) for c in run) and (
+            _is_visible_neighbor(_neighbor_before(text, start)) and _is_visible_neighbor(after)
+        ):
+            continue  # joiners inside emoji sequences or non-Latin scripts
+        if (
+            all(0xE0000 <= ord(c) <= 0xE007F for c in run)
+            and start
+            and ord(text[start - 1]) == (_BLACK_FLAG)
+        ):
+            continue  # subdivision flag emoji
+        runs.append((start, end))
+    return runs
+
+
 def find_invisible(text: str) -> list[Finding]:
     """Invisible and bidirectional control characters, grouped into runs."""
     findings: list[Finding] = []
-    pos = 0
-    for match in _INVISIBLE_RE.finditer(text):
-        start = match.start()
-        if start < pos:
-            continue
-        end = start
-        while end < len(text) and _INVISIBLE_RE.match(text, end):
-            end += 1
-        pos = end
+    runs = _suspicious_runs(text)
+    if not runs:
+        return findings
+    index = LineIndex(text)
+    for start, end in runs:
         run = text[start:end]
-        first = ord(run[0])
-        before = text[start - 1] if start else ""
-        after = text[end] if end < len(text) else ""
-        if first == 0xFEFF and start == 0 and len(run) == 1:
-            continue  # byte order mark at the start of a file
-        if all(ord(c) in (0x200C, 0x200D) for c in run) and (
-            _is_visible_neighbor(before) and _is_visible_neighbor(after)
-        ):
-            continue  # joiners inside emoji sequences or non-Latin scripts
-        if all(0xE0000 <= ord(c) <= 0xE007F for c in run) and before and ord(before) == _BLACK_FLAG:
-            continue  # subdivision flag emoji
-        line = text.count("\n", 0, start) + 1
         tags = sum(1 for c in run if 0xE0020 <= ord(c) <= 0xE007E)
+        distinct = list(dict.fromkeys(run))
+        names = "; ".join(sorted({_invisible_name(ord(c)) for c in distinct}))
+        plural = "s" if len(run) > 1 else ""
         if tags >= 2:
             message = f"hidden tag sequence of {len(run)} characters (can encode hidden text)"
+        elif len(distinct) > _MAX_LISTED_CODE_POINTS:
+            message = f"{len(run)} invisible characters ({names}; can encode hidden text)"
         else:
-            names = sorted({_invisible_name(ord(c)) for c in run})
-            label = ", ".join(f"U+{ord(c):04X}" for c in dict.fromkeys(run))
-            plural = "s" if len(run) > 1 else ""
-            message = f"{len(run)} invisible character{plural} ({'; '.join(names)}: {label})"
-        findings.append(Finding(line, "invisible", message, ERROR))
+            label = ", ".join(f"U+{ord(c):04X}" for c in distinct)
+            message = f"{len(run)} invisible character{plural} ({names}: {label})"
+        findings.append(Finding(index.line(start), "invisible", message, ERROR))
     return findings
 
 
+def strip_invisible(text: str) -> tuple[str, int]:
+    """Remove the runs that :func:`find_invisible` reports; return the text and the count."""
+    runs = _suspicious_runs(text)
+    if not runs:
+        return text, 0
+    parts: list[str] = []
+    last = 0
+    for start, end in runs:
+        parts.append(text[last:start])
+        last = end
+    parts.append(text[last:])
+    return "".join(parts), sum(end - start for start, end in runs)
+
+
 _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("private key", re.compile(r"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
+    ("private key", re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")),
     ("AWS access key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
     ("GitHub token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b")),
     ("GitHub token", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{40,}\b")),
@@ -136,15 +184,15 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 def find_secrets(text: str) -> list[Finding]:
     """Likely credentials (reported by kind and line, never by value)."""
     findings: list[Finding] = []
-    seen: set[tuple[int, int]] = set()
+    spans: list[tuple[int, int]] = []
+    index: LineIndex | None = None
     for kind, pattern in _SECRET_PATTERNS:
         for match in pattern.finditer(text):
-            span = (match.start(), match.end())
-            if any(s <= span[0] < e for s, e in seen):
+            if any(s <= match.start() < e for s, e in spans):
                 continue
-            seen.add(span)
-            line = text.count("\n", 0, match.start()) + 1
-            findings.append(Finding(line, "secret", f"possible {kind}", ERROR))
+            spans.append(match.span())
+            index = index or LineIndex(text)
+            findings.append(Finding(index.line(match.start()), "secret", f"possible {kind}", ERROR))
     findings.sort(key=lambda f: f.line)
     return findings
 
@@ -156,49 +204,106 @@ _GENERIC_USERS = frozenset(
         "shared", "public", "default", "guest", "dev", "developer", "vscode", "node", "app",
     }
 )  # fmt: skip
-_HOME_RE = re.compile(
-    r"(?:/Users/|/home/|[A-Za-z]:\\Users\\|[A-Za-z]:/Users/)([A-Za-z0-9._\-]+)", re.IGNORECASE
-)
+_HOME_RE = re.compile(r"(?:/Users/|/home/|[A-Za-z]:\\Users\\|[A-Za-z]:/Users/)([A-Za-z0-9._\-]+)")
 _EMAIL_RE = re.compile(
-    r"\b[A-Za-z0-9._%+\-]+@([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})\b"
+    r"(?<![\\\w.%+\-])[A-Za-z0-9._%+\-]+@([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.([A-Za-z]{2,}))\b"
 )
+# Top-level domains that are far more often file extensions (``user@notes.md`` in code or docs).
+_FILE_TLDS = frozenset(
+    {
+        "md", "mdc", "py", "txt", "json", "yaml", "yml", "toml", "js", "ts", "sh", "cfg", "ini",
+        "lock", "png", "jpg", "pdf", "csv", "rs", "go", "rb", "java", "html", "css", "xml", "tex",
+    }
+)  # fmt: skip
 _EMAIL_IGNORED_DOMAINS = re.compile(
     r"(?:^|\.)(?:example\.(?:com|org|net)|example|test|invalid|localhost|"
     r"users\.noreply\.github\.com|noreply\.github\.com)$",
     re.IGNORECASE,
 )
+_URL_LOOKBACK = 256
+
+
+def _in_url(text: str, pos: int) -> bool:
+    """True if ``pos`` sits inside a URL (``scheme://`` earlier in the same token)."""
+    start = pos
+    limit = max(0, pos - _URL_LOOKBACK)
+    while start > limit and not text[start - 1].isspace() and text[start - 1] not in "(<[\"'`":
+        start -= 1
+    return "://" in text[start:pos]
 
 
 def find_personal(text: str) -> list[Finding]:
     """Home-directory paths with a real-looking user name, and e-mail addresses."""
     findings: list[Finding] = []
+    index: LineIndex | None = None
     for match in _HOME_RE.finditer(text):
         user = match.group(1)
         if user.lower() in _GENERIC_USERS or user.startswith(("<", "$", "{", "%")):
             continue
-        line = text.count("\n", 0, match.start()) + 1
-        findings.append(Finding(line, "personal", "home-directory path with a user name", WARNING))
+        if _in_url(text, match.start()):
+            continue  # part of a URL such as https://host/users/...
+        index = index or LineIndex(text)
+        findings.append(
+            Finding(index.line(match.start()), "personal", "home-directory path with a user name",
+                    WARNING)
+        )  # fmt: skip
     for match in _EMAIL_RE.finditer(text):
         local = match.group(0).split("@", 1)[0].lower()
-        if _EMAIL_IGNORED_DOMAINS.search(match.group(1)) or local in {"noreply", "no-reply", "git"}:
+        if match.group(2).lower() in _FILE_TLDS or _EMAIL_IGNORED_DOMAINS.search(match.group(1)):
             continue
-        line = text.count("\n", 0, match.start()) + 1
-        findings.append(Finding(line, "personal", "e-mail address", WARNING))
+        if local in {"noreply", "no-reply", "git"}:
+            continue
+        index = index or LineIndex(text)
+        findings.append(Finding(index.line(match.start()), "personal", "e-mail address", WARNING))
     findings.sort(key=lambda f: f.line)
     return findings
 
 
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
-_FENCE_RE = re.compile(r"^(?:```|~~~).*?^(?:```|~~~)[ \t]*$", re.DOTALL | re.MULTILINE)
+_FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+def mask_fences(text: str) -> str:
+    """Replace the content of fenced code blocks with blank lines (line count unchanged).
+
+    A fence opens with three or more backticks or tildes and closes with at least as many of
+    the same character, as in CommonMark; an unclosed fence runs to the end of the text.
+    """
+    out: list[str] = []
+    fence: str | None = None
+    for line in text.splitlines(keepends=True):
+        match = _FENCE_OPEN_RE.match(line)
+        if fence is None:
+            if match:
+                fence = match.group(1)
+                out.append("\n" if line.endswith("\n") else "")
+            else:
+                out.append(line)
+            continue
+        stripped = line.strip()
+        closes = match and stripped == stripped[0] * len(stripped) and stripped[0] == fence[0]
+        if closes and len(stripped) >= len(fence):
+            fence = None
+        out.append("\n" if line.endswith("\n") else "")
+    return "".join(out)
 
 
 def find_html_comments(text: str) -> list[Finding]:
     """HTML comments outside code fences: hidden when rendered, but read by most agents."""
-    masked = _FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    masked = mask_fences(text)
     findings: list[Finding] = []
-    for match in _HTML_COMMENT_RE.finditer(masked):
-        line = masked.count("\n", 0, match.start()) + 1
+    index: LineIndex | None = None
+    pos = 0
+    while True:
+        start = masked.find("<!--", pos)
+        if start < 0:
+            break
+        end = masked.find("-->", start + 4)
+        index = index or LineIndex(masked)
         findings.append(
-            Finding(line, "hidden-comment", "HTML comment: invisible when rendered", INFO)
-        )
+            Finding(index.line(start), "hidden-comment", "HTML comment: invisible when rendered",
+                    INFO)
+        )  # fmt: skip
+        if end < 0:
+            break
+        pos = end + 3
     return findings

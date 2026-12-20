@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "ask": [
+      "Read(/restricted/**)",
+      "Edit(/restricted/**)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Edit(.env)",
+      "Read(.env.local)",
+      "Edit(.env.local)",
+      "Read(.env.*.local)",
+      "Edit(.env.*.local)",
+      "Read(*.pem)",
+      "Edit(*.pem)",
+      "Read(*.p12)",
+      "Edit(*.p12)",
+      "Read(id_rsa*)",
+      "Edit(id_rsa*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cleandesk guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

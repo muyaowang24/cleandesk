@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from cleandesk import registry
-from cleandesk.ignorefile import parse_line
-from cleandesk.project import AGENTIGNORE, Project
+from cleandesk.ignorefile import parse_line, read_lines
+from cleandesk.project import AGENTIGNORE, Project, refuse_home
 
 BEGIN = f"# >>> cleandesk: generated from {AGENTIGNORE}; edit that file, then run `cleandesk sync`"
 END = "# <<< cleandesk"
@@ -59,8 +59,7 @@ def pattern_lines(project: Project) -> list[str]:
     path = project.root / AGENTIGNORE
     if not path.is_file():
         raise SyncError(f"no {AGENTIGNORE} in {project.root} (run `cleandesk init` first)")
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return [line.strip() for line in lines if parse_line(line) is not None]
+    return [line.strip() for line in read_lines(path) if parse_line(line) is not None]
 
 
 def detect_targets(project: Project) -> list[str]:
@@ -73,23 +72,33 @@ def detect_targets(project: Project) -> list[str]:
     return found
 
 
-def render_block(lines: list[str]) -> str:
-    return "\n".join([BEGIN, *lines, END]) + "\n"
+def render_block(lines: list[str], newline: str = "\n") -> str:
+    return newline.join([BEGIN, *lines, END]) + newline
 
 
-def update_ignore_file(existing: str | None, lines: list[str]) -> str:
-    """Insert or replace the managed block, keeping everything else in the file."""
-    block = render_block(lines)
+def update_ignore_file(existing: str | None, lines: list[str], name: str = "the file") -> str:
+    """Insert or replace the managed block, keeping everything else in the file.
+
+    Refuses to guess when the markers are damaged, so that no user line is ever removed.
+    """
     if existing is None or not existing.strip():
-        return block
+        return render_block(lines)
+    newline = "\r\n" if "\r\n" in existing else "\n"
+    block = render_block(lines, newline)
+    starts = existing.count(BEGIN)
+    if starts == 0:
+        sep = "" if existing.endswith("\n") else newline
+        return existing + sep + newline + block
     start = existing.find(BEGIN)
-    end = existing.find(END, start if start >= 0 else 0)
-    if start >= 0 and end >= 0:
-        end_of_line = existing.find("\n", end)
-        tail = existing[end_of_line + 1 :] if end_of_line >= 0 else ""
-        return existing[:start] + block + tail
-    sep = "" if existing.endswith("\n") else "\n"
-    return existing + sep + "\n" + block
+    end = existing.find(END, start)
+    if starts > 1 or end < 0 or existing.count(END) != 1:
+        raise SyncError(
+            f"{name}: the cleandesk block markers are damaged (a start or end line is missing or "
+            "repeated); fix the file by hand, then run sync again"
+        )
+    end_of_line = existing.find("\n", end)
+    tail = existing[end_of_line + 1 :] if end_of_line >= 0 else ""
+    return existing[:start] + block + tail
 
 
 def claude_rule_paths(project: Project, lines: list[str]) -> tuple[list[str], list[str]]:
@@ -122,8 +131,76 @@ def claude_rule_paths(project: Project, lines: list[str]) -> tuple[list[str], li
     return paths, skipped
 
 
-def update_claude_settings(existing: str | None, paths: list[str], mode: str) -> str:
-    """Add ``Read(...)`` and ``Edit(...)`` rules to permissions.ask (or .deny)."""
+# Secret files are always denied in Claude Code, whatever the mode chosen for other paths.
+SECRET_PATTERNS = frozenset(
+    {
+        ".env", ".env.*", ".env.local", ".env.*.local", "*.pem", "*.key", "*.p12", "*.pfx",
+        "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.keystore", "*.jks", ".netrc",
+        ".pypirc", "credentials.json", "secrets.yml", "secrets.yaml",
+    }
+)  # fmt: skip
+CLAUDE_STATE = ".claude/cleandesk-rules.json"
+
+
+def is_secret_pattern(line: str) -> bool:
+    text = line.strip().lstrip("/").removeprefix("**/")
+    return text in SECRET_PATTERNS
+
+
+def claude_rules(
+    project: Project, lines: list[str], mode: str
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Permission rules for each list (``ask``/``deny``) and the patterns that were skipped."""
+    rules: dict[str, list[str]] = {"ask": [], "deny": []}
+    skipped: list[str] = []
+    for line in lines:
+        paths, skip = claude_rule_paths(project, [line])
+        skipped.extend(skip)
+        target = "deny" if is_secret_pattern(line) else mode
+        for path in paths:
+            for tool in ("Read", "Edit"):
+                rule = f"{tool}({path})"
+                if rule not in rules[target]:
+                    rules[target].append(rule)
+    return rules, skipped
+
+
+def previous_rules(existing_state: str | None) -> dict[str, list[str]]:
+    """The rules the last `sync` added, per list (from .claude/cleandesk-rules.json)."""
+    owned: dict[str, list[str]] = {"ask": [], "deny": []}
+    if not existing_state:
+        return owned
+    try:
+        data = json.loads(existing_state)
+    except ValueError:
+        return owned
+    if isinstance(data, dict):
+        for key in owned:
+            values = data.get(key)
+            if isinstance(values, list):
+                owned[key] = [r for r in values if isinstance(r, str)]
+    return owned
+
+
+def render_state(owned: dict[str, list[str]]) -> str:
+    data = {
+        "comment": "Rules that `cleandesk sync` added; it removes them again when they go stale.",
+        "ask": owned.get("ask", []),
+        "deny": owned.get("deny", []),
+    }
+    return json.dumps(data, indent=2) + "\n"
+
+
+def merge_claude_settings(
+    existing: str | None,
+    rules: dict[str, list[str]],
+    previous: dict[str, list[str]] | None = None,
+) -> tuple[str, dict[str, list[str]]]:
+    """Write ``rules`` into permissions.ask and .deny; return the new text and the rules owned.
+
+    Only rules that `sync` added itself (``previous``) are ever removed, and only from the list it
+    added them to. A rule the user wrote is never removed, even when `sync` would write the same.
+    """
     data: dict[str, Any]
     indent = 2
     if existing is None or not existing.strip():
@@ -141,20 +218,59 @@ def update_claude_settings(existing: str | None, paths: list[str], mode: str) ->
     permissions = data.setdefault("permissions", {})
     if not isinstance(permissions, dict):
         raise SyncError(f"{CLAUDE_SETTINGS}: 'permissions' must be an object")
-    rules = permissions.setdefault(mode, [])
-    if not isinstance(rules, list):
-        raise SyncError(f"{CLAUDE_SETTINGS}: 'permissions.{mode}' must be a list")
-    for path in paths:
-        for tool in ("Read", "Edit"):
-            rule = f"{tool}({path})"
-            if rule not in rules:
-                rules.append(rule)
-    return json.dumps(data, indent=indent, ensure_ascii=False) + "\n"
+    previous = previous or {}
+    owned: dict[str, list[str]] = {"ask": [], "deny": []}
+    for key in ("ask", "deny"):
+        wanted = rules.get(key, [])
+        mine = set(previous.get(key, []))
+        if key not in permissions and not wanted:
+            continue
+        current = permissions.setdefault(key, [])
+        if not isinstance(current, list):
+            raise SyncError(f"{CLAUDE_SETTINGS}: 'permissions.{key}' must be a list")
+        kept = [r for r in current if not (r in mine and r not in wanted)]
+        for rule in wanted:
+            if rule not in kept:
+                kept.append(rule)
+                owned[key].append(rule)
+            elif rule in mine:
+                owned[key].append(rule)
+        permissions[key] = kept
+    return json.dumps(data, indent=indent, ensure_ascii=False) + "\n", owned
+
+
+def update_claude_settings(
+    existing: str | None,
+    rules: dict[str, list[str]],
+    previous: dict[str, list[str]] | None = None,
+) -> str:
+    """:func:`merge_claude_settings` without the ownership record."""
+    return merge_claude_settings(existing, rules, previous)[0]
+
+
+def copilot_paths(lines: list[str], root: Path | None = None) -> list[str]:
+    """Translate gitignore patterns into Copilot content-exclusion paths (fnmatch, rooted)."""
+    out: list[str] = []
+    for line in lines:
+        pattern = parse_line(line)
+        if pattern is None or pattern.negated:
+            continue
+        text = line.strip().removeprefix("\\").rstrip("/")
+        body = text.lstrip("/")
+        literal = not any(ch in body for ch in "*?[")
+        is_dir = pattern.dir_only or (root is not None and literal and (root / body).is_dir())
+        if is_dir:
+            body += "/**"
+        path = "/" + body if pattern.anchored else ("**/" + body if is_dir else body)
+        if path not in out:
+            out.append(path)
+    return out
 
 
 def plan_sync(
     project: Project, targets: list[str] | None = None, *, claude_mode: str | None = None
 ) -> SyncPlan:
+    refuse_home(project.root)
     lines = pattern_lines(project)
     plan = SyncPlan()
     chosen = targets if targets is not None else (project.config.targets or detect_targets(project))
@@ -165,28 +281,29 @@ def plan_sync(
     for target in chosen:
         agent = registry.AGENTS[target]
         if agent.ignore_file:
-            path = project.root / agent.ignore_file
-            old = _read(path)
-            plan.changes.append(
-                Change(agent.ignore_file, target, old, update_ignore_file(old, lines))
-            )
+            legacy = [f for f in agent.legacy_ignore if (project.root / f).is_file()]
+            for name in (agent.ignore_file, *legacy):
+                old = _read(project.root / name)
+                new = update_ignore_file(old, lines, name)
+                plan.changes.append(Change(name, target, old, new))
         elif target == "claude":
-            paths, skipped = claude_rule_paths(project, lines)
+            rules, skipped = claude_rules(project, lines, mode)
             plan.skipped_patterns.extend(skipped)
-            path = project.root / CLAUDE_SETTINGS
-            old = _read(path)
-            plan.changes.append(
-                Change(CLAUDE_SETTINGS, target, old, update_claude_settings(old, paths, mode))
-            )
+            old_state = _read(project.root / CLAUDE_STATE)
+            old = _read(project.root / CLAUDE_SETTINGS)
+            new, owned = merge_claude_settings(old, rules, previous_rules(old_state))
+            plan.changes.append(Change(CLAUDE_SETTINGS, target, old, new))
+            plan.changes.append(Change(CLAUDE_STATE, target, old_state, render_state(owned)))
         elif target == "copilot":
+            paths = ", ".join(f'"{p}"' for p in copilot_paths(lines, project.root))
             plan.notes.append(
-                "GitHub Copilot: content exclusion is a GitHub setting (Repository settings > "
-                "Copilot > Content exclusion). Add: "
-                + ", ".join(f'"/{p.lstrip("/")}"' for p in lines if not p.startswith("!"))
+                "GitHub Copilot: content exclusion is a GitHub setting (repository settings, "
+                f"Copilot, Content exclusion). Add, after checking the syntax: {paths}"
             )
         else:
             scope = agent.ignore_scope or "see docs/agents.md"
-            plan.notes.append(f"{agent.name}: no ignore file to write; {scope}")
+            prefix = "" if scope.startswith("no ignore file") else "no ignore file to write; "
+            plan.notes.append(f"{agent.name}: {prefix}{scope}")
     return plan
 
 
@@ -194,14 +311,24 @@ def apply_sync(project: Project, plan: SyncPlan) -> list[str]:
     written: list[str] = []
     for change in plan.pending:
         path = project.root / change.path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(change.new, encoding="utf-8", newline="\n")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("w", encoding="utf-8", newline="") as fh:
+                fh.write(change.new)
+        except OSError as exc:
+            raise SyncError(f"cannot write {change.path}: {exc.strerror}") from None
         written.append(change.path)
     return written
 
 
 def _read(path: Path) -> str | None:
+    """Read a target file exactly (line endings kept), or None if it does not exist."""
     try:
-        return path.read_text(encoding="utf-8")
+        with path.open(encoding="utf-8", newline="") as fh:
+            return fh.read()
     except FileNotFoundError:
         return None
+    except UnicodeDecodeError:
+        raise SyncError(f"{path.name} is not UTF-8 text; fix it by hand") from None
+    except OSError as exc:
+        raise SyncError(f"cannot read {path.name}: {exc.strerror}") from None

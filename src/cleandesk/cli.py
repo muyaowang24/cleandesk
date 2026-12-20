@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
+import traceback
 from pathlib import Path
 from typing import TextIO
 
 from cleandesk import __version__, registry
 from cleandesk.audit import audit
-from cleandesk.detect import ERROR, WARNING
+from cleandesk.detect import ERROR, WARNING, strip_invisible
 from cleandesk.guard import main as guard_main
 from cleandesk.project import AGENTIGNORE, ConfigError, Project
 from cleandesk.report import Style, audit_json, dump_json, print_audit, print_scan, scan_json
 from cleandesk.scaffold import ScaffoldError, apply_init, plan_init
 from cleandesk.sync import SyncError, apply_sync, plan_sync
-from cleandesk.terms import TermListError, load_terms, scan
+from cleandesk.terms import TermListError, load_terms, mask_terms, scan
 
 EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
 
@@ -41,7 +43,7 @@ def cmd_audit(args: argparse.Namespace, out: TextIO) -> int:
     if args.json:
         dump_json(audit_json(report), out)
     else:
-        print_audit(report, out, _color(args))
+        print_audit(report, out, _color(args), verbose=args.verbose)
     failing = report.count(ERROR) + (report.count(WARNING) if args.strict else 0)
     return EXIT_FINDINGS if failing else EXIT_OK
 
@@ -57,7 +59,7 @@ def cmd_scan(args: argparse.Namespace, out: TextIO) -> int:
             "$CLEANDESK_TERMS_FILE, or create restricted/terms.txt (`cleandesk init`)"
         )
     if args.paths:
-        files = _expand(project, args.paths)
+        files = _expand(project, args.paths, Path(args.directory))
     else:
         files = project.files(include_ignored=args.all_files)
     result = scan(project, terms, files, with_lines=args.lines)
@@ -76,19 +78,23 @@ def cmd_scan(args: argparse.Namespace, out: TextIO) -> int:
     return EXIT_FINDINGS if result.hits else EXIT_OK
 
 
-def _expand(project: Project, paths: list[str]) -> list[str]:
-    """Turn command-line paths into on-desk files relative to the root."""
+def _expand(project: Project, paths: list[str], base: Path) -> list[str]:
+    """Turn command-line paths (relative to ``base``, the -C directory) into working files."""
     out: list[str] = []
-    on_desk = set(project.files())
+    working = set(project.files())
     for raw in paths:
         path = Path(raw)
         if not path.is_absolute():
-            path = Path.cwd() / path
-        rel = project.rel(path)
+            path = base / path
+        if not path.exists():
+            raise ConfigError(f"no such file or directory: {raw}")
+        rel = project.rel(path.resolve())
+        if rel.startswith(".."):
+            raise ConfigError(f"outside the project: {raw}")
         if path.is_dir():
-            prefix = "" if rel == "" else rel + "/"
-            out.extend(f for f in sorted(on_desk) if f.startswith(prefix))
-        elif path.is_file() and not project.is_offdesk(rel):
+            prefix = f"{rel}/" if rel else ""
+            out.extend(f for f in sorted(working) if f.startswith(prefix))
+        elif rel in working:
             out.append(rel)
     return sorted(dict.fromkeys(out))
 
@@ -98,7 +104,7 @@ def cmd_check(args: argparse.Namespace, out: TextIO) -> int:
     s = Style(out, _color(args))
     failed = False
     lines: list[str] = []
-    files = _expand(project, args.files) if args.files else None
+    files = _expand(project, args.files, Path(args.directory)) if args.files else None
 
     if not args.no_terms:
         terms = load_terms(project, args.terms)
@@ -110,7 +116,7 @@ def cmd_check(args: argparse.Namespace, out: TextIO) -> int:
                 failed = True
                 lines.append(
                     s.red(f"terms   {result.total} hit(s) in {len(result.hits)} file(s): ")
-                    + ", ".join(h.path for h in result.hits[:10])
+                    + ", ".join(mask_terms(h.path, terms) for h in result.hits[:10])
                     + (" ..." if len(result.hits) > 10 else "")
                 )
             else:
@@ -218,6 +224,13 @@ def cmd_init(args: argparse.Namespace, out: TextIO) -> int:
             out.write(s.green(f"wrote {path}\n"))
         for note in sync_plan.notes:
             out.write(s.dim(f"note: {note}\n"))
+        if not sync_plan.changes and not sync_plan.notes:
+            out.write(
+                s.yellow(
+                    "note: no agents detected, so no agent settings were written; run "
+                    "`cleandesk sync --target claude` (or another id from `cleandesk agents`)\n"
+                )
+            )
     out.write(
         "\nNext: move originals the tasks do not need into "
         f"{args.dir}/, then run `cleandesk audit`.\n"
@@ -225,15 +238,55 @@ def cmd_init(args: argparse.Namespace, out: TextIO) -> int:
     return EXIT_OK
 
 
+def _inside(project: Project, path: Path) -> bool:
+    return not project.rel(path).startswith("..")
+
+
+def cmd_strip(args: argparse.Namespace, out: TextIO) -> int:
+    project = _project(args)
+    s = Style(out, _color(args))
+    if args.files:
+        paths = [Path(f) if Path(f).is_absolute() else Path.cwd() / f for f in args.files]
+    else:
+        report = audit(project, include_home=False)
+        paths = [f.path for f in report.files if _inside(project, f.path)]
+    found = 0
+    for path in paths:
+        label = project.rel(path) if _inside(project, path) else str(path)
+        try:
+            text = path.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            out.write(s.dim(f"skipped {label}: not readable as UTF-8 text\n"))
+            continue
+        cleaned, count = strip_invisible(text)
+        if not count:
+            continue
+        found += count
+        if args.check:
+            out.write(s.red(f"{label}: {count} invisible character(s)\n"))
+        else:
+            path.write_bytes(cleaned.encode("utf-8"))
+            out.write(s.green(f"removed {count} invisible character(s) from {label}\n"))
+    if not found:
+        out.write(s.green("no invisible characters found\n"))
+    return EXIT_FINDINGS if found and args.check else EXIT_OK
+
+
 def cmd_agents(args: argparse.Namespace, out: TextIO) -> int:
     s = Style(out, _color(args))
-    width = max(len(a.name) for a in registry.AGENTS.values())
-    for agent in registry.AGENTS.values():
+    agents = list(registry.AGENTS.values())
+    name_w = max(len(a.name) for a in agents)
+    id_w = max(len(a.id) for a in agents)
+    writes = {a.id: a.ignore_file or "-" for a in agents} | {"claude": ".claude/settings.json"}
+    ignore_w = max(len(w) for w in writes.values())
+    out.write(s.dim(f"{'AGENT':<{name_w}}  {'ID':<{id_w}}  {'SYNC WRITES':<{ignore_w}}  LOADS\n"))
+    for agent in agents:
         files = [src.pattern for src in registry.PROJECT_SOURCES if agent.id in src.agents]
-        ignore = agent.ignore_file or "-"
+        if agent.id in registry.FIRST_MATCH:
+            files.append("first of: " + ", ".join(registry.FIRST_MATCH[agent.id]))
         out.write(
-            f"{s.bold(agent.name.ljust(width))}  {agent.id:<9} ignore: {ignore:<16} "
-            f"{s.dim(', '.join(files))}\n"
+            f"{s.bold(agent.name.ljust(name_w))}  {agent.id:<{id_w}}  "
+            f"{writes[agent.id]:<{ignore_w}}  {s.dim(', '.join(files))}\n"
         )
     return EXIT_OK
 
@@ -266,6 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--budget", type=int, metavar="TOKENS", help="error above this many tokens")
     p.add_argument("--strict", action="store_true", help="fail on warnings too")
+    p.add_argument("--verbose", action="store_true", help="list every conditional file")
     p.add_argument("--terms", metavar="FILE", help="term list (default: restricted/terms.txt)")
     p.set_defaults(func=cmd_audit)
 
@@ -343,6 +397,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="show the changes without writing")
     p.set_defaults(func=cmd_init)
 
+    p = sub.add_parser(
+        "strip",
+        parents=[common],
+        help="remove invisible characters from instruction files",
+        description="Remove the invisible and bidirectional characters that `audit` reports from "
+        "the given files, or from the project's auto-loaded files. Only counts are printed, never "
+        "the characters or what they encode. With --check, report without changing anything.",
+    )
+    p.add_argument("files", nargs="*", help="files to clean (default: auto-loaded project files)")
+    p.add_argument("--check", action="store_true", help="exit 1 if anything would be removed")
+    p.set_defaults(func=cmd_strip)
+
     p = sub.add_parser("agents", parents=[common], help="list supported agents and their files")
     p.set_defaults(func=cmd_agents)
 
@@ -355,7 +421,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _tolerate_encoding_errors() -> None:
+    """Never crash on a terminal or pipe that cannot show a file name (for example cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(ValueError, OSError):
+                reconfigure(errors="replace")
+
+
 def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
+    _tolerate_encoding_errors()
     out = out or sys.stdout
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -371,3 +447,7 @@ def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
         return EXIT_ERROR
     except KeyboardInterrupt:
         return 130
+    except Exception:  # exit 1 means "findings", so a crash must not look like one
+        traceback.print_exc()
+        print("cleandesk: internal error; please report it", file=sys.stderr)
+        return EXIT_ERROR

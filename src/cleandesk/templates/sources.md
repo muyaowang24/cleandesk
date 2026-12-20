@@ -1,7 +1,7 @@
 # Sources
 
-Full citations, data provenance and original file names. Everyday files cite by author and
-year and point here.
+Full citations, data provenance and original file names. Everyday files cite by authors
+and year and point here.
 
 ## References
 

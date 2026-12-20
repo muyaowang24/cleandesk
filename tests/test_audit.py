@@ -15,15 +15,17 @@ def by_display(report):  # type: ignore[no-untyped-def]
 def test_find_imports_skips_code_and_mentions() -> None:
     text = (
         "See @docs/style.md and @~/.claude/extra.md.\n"
-        "Email me at a@b.com, ping @alice.\n"
+        "Email me at a@example.com, ping @alice.\n"
         "`@not/this.md`\n"
         "```\n@nor/this.md\n```\n"
         "Spaces: @Design\\ Docs/x.md\n"
+        "Packages: @next/swc and @scope/name-core, but @./local/README\n"
     )
     assert find_imports(text) == [
         (1, "docs/style.md"),
         (1, "~/.claude/extra.md"),
         (7, "Design Docs/x.md"),
+        (8, "./local/README"),
     ]
 
 
@@ -53,6 +55,16 @@ def test_project_files_imports_and_agents(make_tree: MakeTree, home: Path) -> No
         files[k].tokens for k in ("CLAUDE.md", "docs/style.md", "docs/nested.md")
     )
     assert "cursor" in totals and "copilot" in totals
+
+
+def test_imported_file_keeps_its_direct_readers(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": "Shared rules.\n"})
+    report = audit(load(root), home=home)
+    agents_md = by_display(report)["AGENTS.md"]
+    assert agents_md.scope == "import" and {"claude", "codex", "cursor"} <= set(agents_md.agents)
+    totals = report.always_tokens()
+    assert totals["codex"] == agents_md.tokens
+    assert totals["claude"] == agents_md.tokens + by_display(report)["CLAUDE.md"].tokens
 
 
 def test_claude_reads_agents_md_when_no_claude_md(make_tree: MakeTree, home: Path) -> None:
@@ -90,10 +102,24 @@ def test_findings_in_loaded_files(make_tree: MakeTree, home: Path) -> None:
     assert report.count(ERROR) == 2
 
 
-def test_html_comments_not_flagged_for_claude_only_files(make_tree: MakeTree, home: Path) -> None:
-    root = make_tree({"CLAUDE.md": "<!-- stripped by Claude Code -->\nRules\n"})
-    report = audit(load(root), home=home)
-    assert by_display(report)["CLAUDE.md"].findings == []
+def test_html_comments_flagged_unless_only_claude_reads_the_file(
+    make_tree: MakeTree, home: Path
+) -> None:
+    root = make_tree({"CLAUDE.md": "<!-- Cursor and Copilot read this -->\nRules\n"})
+    write_tree(home, {".claude/CLAUDE.md": "<!-- stripped by Claude Code -->\nRules\n"})
+    files = by_display(audit(load(root), home=home))
+    assert files["~/.claude/CLAUDE.md"].findings == []
+    assert [f.kind for f in files["CLAUDE.md"].findings] == ["hidden-comment"]
+
+
+def test_first_match_agents(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({".rules": "Zed rules.\n", "AGENTS.md": "Shared.\n", "CLAUDE.md": "Claude.\n"})
+    files = by_display(audit(load(root), home=home))
+    assert "zed" in files[".rules"].agents and "zed" not in files["AGENTS.md"].agents
+    assert "opencode" in files["AGENTS.md"].agents and "opencode" not in files["CLAUDE.md"].agents
+    only_claude = make_tree({"CLAUDE.md": "Claude.\n"}, name="p2")
+    files = by_display(audit(load(only_claude), home=home))
+    assert {"opencode", "kilo", "amp", "zed", "cursor"} <= set(files["CLAUDE.md"].agents)
 
 
 def test_parent_home_memory_skills_and_subagents(tmp_path: Path, home: Path) -> None:
@@ -161,4 +187,77 @@ def test_scan_all_checks_other_files(make_tree: MakeTree, home: Path) -> None:
 
 
 def test_claude_project_dir_name() -> None:
-    assert claude_project_dir_name(Path("/Users/x/my.proj")) == "-Users-x-my-proj"
+    assert claude_project_dir_name(Path("/Users/you/my.proj")) == "-Users-you-my-proj"
+
+
+def test_first_match_for_codex_and_warp(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"AGENTS.override.md": "o\n", "AGENTS.md": "a\n", "WARP.md": "w\n"})
+    files = by_display(audit(load(root), home=home))
+    assert "codex" in files["AGENTS.override.md"].agents
+    assert "codex" not in files["AGENTS.md"].agents
+    assert "warp" in files["WARP.md"].agents and "warp" not in files["AGENTS.md"].agents
+
+
+def test_parent_agents_md_only_below_home(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    root = home / "work" / "proj"
+    write_tree(home, {"work/AGENTS.md": "parent rules\n"})
+    write_tree(tmp_path, {"AGENTS.md": "above home\n"})
+    write_tree(root, {"README.md": "x\n"})
+    (root / ".git").mkdir()
+    report = audit(load(root), home=home)
+    parents = {f.display: f.agents for f in report.files if f.scope == "parent"}
+    assert parents == {"~/work/AGENTS.md": ("opencode", "amp")}
+
+
+def test_home_first_match_falls_back_to_claude_md(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"README.md": "x\n"})
+    write_tree(home, {".claude/CLAUDE.md": "user rules\n"})
+    files = by_display(audit(load(root), home=home))
+    assert {"claude", "opencode", "kilo"} <= set(files["~/.claude/CLAUDE.md"].agents)
+    write_tree(home, {".config/opencode/AGENTS.md": "own\n"})
+    files = by_display(audit(load(root), home=home))
+    assert "opencode" not in files["~/.claude/CLAUDE.md"].agents
+
+
+def test_unreadable_and_oversized_files_stay_visible(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree(
+        {"CLAUDE.md": "@data/big.md\n@data/raw.md\n", "data/raw.md": b"\x00\x01binary"}
+    )
+    (root / "data/big.md").write_text("x" * 2_100_000, encoding="utf-8")
+    report = audit(load(root), home=home)
+    files = by_display(report)
+    assert files["data/big.md"].tokens == 525_000
+    assert [f.kind for f in files["data/big.md"].findings] == ["unreadable"]
+    assert [f.kind for f in files["data/raw.md"].findings] == ["unreadable"]
+    assert report.always_tokens()["claude"] > 525_000
+
+
+def test_symlink_loops_and_unknown_users_do_not_crash(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"CLAUDE.md": "@notes/self.md\n@~nosuchuser12345/x.md\n"})
+    (root / "notes").mkdir()
+    (root / "notes/self.md").symlink_to(root / "notes/self.md")
+    (root / ".claude/rules").mkdir(parents=True)
+    (root / ".claude/rules/loop.md").symlink_to(root / ".claude/rules/loop.md")
+    (root / ".mcp.json").write_text("[]", encoding="utf-8")
+    report = audit(load(root), home=home, scan_all=True)
+    kinds = [f.kind for f in by_display(report)["CLAUDE.md"].findings]
+    assert kinds.count("import") == 2
+
+
+def test_symlinked_rule_folders_are_followed(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"shared-rules/style.md": "Style.\n"})
+    (root / ".claude/rules").mkdir(parents=True)
+    (root / ".claude/rules/shared").symlink_to(root / "shared-rules", target_is_directory=True)
+    assert ".claude/rules/shared/style.md" in by_display(audit(load(root), home=home))
+
+
+def test_glob_mentions_are_not_imports_and_depth_is_per_agent(
+    make_tree: MakeTree, home: Path
+) -> None:
+    assert find_imports("See @docs/*.md and @notes/[ab].md\n") == []
+    chain = {f"l{i}.md": f"@l{i + 1}.md\n" for i in range(1, 6)}
+    root = make_tree({"CLAUDE.md": "@l1.md\n", "GEMINI.md": "@l1.md\n", **chain, "l6.md": "end\n"})
+    files = by_display(audit(load(root), home=home))
+    assert "claude" in files["l4.md"].agents and "claude" not in files["l5.md"].agents
+    assert "gemini" in files["l5.md"].agents

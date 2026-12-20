@@ -107,3 +107,19 @@ def test_no_term_list(make_tree: MakeTree, monkeypatch: pytest.MonkeyPatch) -> N
 def test_missing_explicit_file(make_tree: MakeTree) -> None:
     with pytest.raises(TermListError, match="cannot read"):
         load_terms(load(make_tree({"a.txt": "x"})), "/nonexistent/terms.txt")
+
+
+def test_errors_do_not_reveal_fragments_and_bom_is_ignored() -> None:
+    with pytest.raises(TermListError) as info:
+        parse_terms("(?P<codeword>x\n", "t")
+    assert "codeword" not in str(info.value)
+    terms = parse_terms("\ufeffalpha\n".lstrip("\ufeff"), "t")
+    assert count_hits("alpha", terms) == {1: 1}
+
+
+def test_bom_in_term_file(make_tree: MakeTree, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(ENV_TERMS, raising=False)
+    monkeypatch.delenv(ENV_TERMS_FILE, raising=False)
+    root = make_tree({"restricted/terms.txt": b"\xef\xbb\xbfalpha\n", "a.md": "alpha"})
+    terms = load_terms(load(root))
+    assert terms is not None and count_hits("alpha", terms) == {1: 1}
