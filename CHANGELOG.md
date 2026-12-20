@@ -15,6 +15,7 @@ All notable changes to this project are documented here. The format follows
   Claude plugin directory asks.
 - The README opens with the problem most users meet first: legitimate work flagged by a safety check, or
   moved to an earlier model, over files the agent loaded on its own.
+- The social preview image leads with the same message: fewer false safety flags, fewer wasted tokens.
 
 ## [0.1.0] - 2026-12-20
 

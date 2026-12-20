@@ -39,10 +39,11 @@
     <circle cx="110" cy="81.8" r="2" fill="#0F172A"/>
   </svg>
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
-    <text x="520" y="268" font-size="96" font-weight="800" fill="#F8FAFC">cleandesk</text>
-    <text x="524" y="338" font-size="36" font-weight="600" fill="#FDE68A">Context hygiene for AI coding agents</text>
-    <text x="524" y="398" font-size="28" fill="#CBD5E1">Your agent should see what the task needs,</text>
-    <text x="524" y="438" font-size="28" fill="#CBD5E1">and nothing else.</text>
-    <text x="524" y="518" font-size="22" fill="#94A3B8">Claude Code · Codex · Cursor · Gemini CLI · Copilot · 20+ more</text>
+    <text x="520" y="232" font-size="96" font-weight="800" fill="#F8FAFC">cleandesk</text>
+    <text x="524" y="302" font-size="38" font-weight="700" fill="#FDE68A">Fewer false safety flags.</text>
+    <text x="524" y="350" font-size="38" font-weight="700" fill="#FDE68A">Fewer wasted tokens.</text>
+    <text x="524" y="412" font-size="26" fill="#CBD5E1">See what your AI agent loads into every session,</text>
+    <text x="524" y="448" font-size="26" fill="#CBD5E1">and keep what the task doesn't need off the desk.</text>
+    <text x="524" y="514" font-size="22" fill="#94A3B8">Claude Code · Codex · Cursor · Gemini CLI · Copilot · 20+ more</text>
   </g>
 </svg>
