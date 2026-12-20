@@ -13,7 +13,7 @@ from typing import Any
 from cleandesk.ignorefile import IgnoreSpec, normalize
 
 AGENTIGNORE = ".agentignore"
-DEFAULT_RESTRICTED = "restricted/"
+DEFAULT_RESTRICTED = "/restricted/"
 CONFIG_FILES = ("cleandesk.toml", ".cleandesk.toml")
 
 # Directories that are never worth walking when the project is not a Git repository.

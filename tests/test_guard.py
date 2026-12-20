@@ -132,3 +132,63 @@ def test_matcher_agrees_with_ignorefile() -> None:
 def test_plugin_copy_is_identical() -> None:
     source = Path(guard.__file__).read_bytes()
     assert PLUGIN_COPY.read_bytes() == source
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git log --oneline | rg fix",
+        "ps aux | rg python",
+        "git grep -n TODO src/",
+        'git commit -m "Isolate restricted material"',
+        'echo "restricted"',
+        "echo restricted",
+        "grep -n restricted README.md",
+        "rg -n restricted src/",
+        'gh pr create --title "Document the restricted area"',
+        "ls -la src",
+        "npm test",
+        "git status",
+    ],
+)
+def test_honest_commands_pass(project: Path, command: str) -> None:
+    assert kind(run(project, "Bash", {"command": command})) is None
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [
+        ("python3 build.py\ncat restricted/sources.md", "ask"),
+        ("tail -f restricted/sources.md", "ask"),
+        ("cat -e restricted/sources.md", "ask"),
+        ("cd src && cat ../restricted/sources.md", "ask"),
+        ("rg foo > out.txt", "deny"),
+        ("rg foo 2>/dev/null", "deny"),
+        ("less restricted/sources.md", "ask"),
+        ("cat ./restricted/sources.md", "ask"),
+    ],
+)
+def test_commands_that_reach_offdesk_paths(project: Path, command: str, expected: str) -> None:
+    assert kind(run(project, "Bash", {"command": command})) == expected
+
+
+def test_glob_pattern_into_offdesk_folder(project: Path) -> None:
+    assert kind(run(project, "Glob", {"pattern": "restricted/**/*.md"})) == "ask"
+    assert kind(run(project, "Glob", {"pattern": "src/**/*.py"})) is None
+
+
+def test_paths_with_spaces_bom_and_bad_patterns(make_tree: MakeTree) -> None:
+    root = make_tree(
+        {
+            ".agentignore": "\ufeffsecret notes/\nlog[z-a].txt\n",
+            "secret notes/plan.md": "x",
+        },
+        name="odd",
+    )
+    assert kind(run(root, "Bash", {"command": 'cat "secret notes/plan.md"'})) == "ask"
+    assert kind(run(root, "Read", {"file_path": "secret notes/plan.md"})) == "ask"
+
+
+@pytest.mark.skipif(not guard.CASE_INSENSITIVE, reason="case-sensitive file system")
+def test_case_insensitive_file_systems(project: Path) -> None:
+    assert kind(run(project, "Bash", {"command": "cat Restricted/sources.md"})) == "ask"
