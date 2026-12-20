@@ -1,0 +1,25 @@
+name: Agent behavior changed
+description: An agent loads or ignores files differently from what cleandesk assumes
+labels: [agents]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: Cursor 3.2
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What is different
+      description: Which file it now loads or ignores, or how its exclusion works.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: Link to the agent's documentation, changelog or source code.
+    validations:
+      required: true
