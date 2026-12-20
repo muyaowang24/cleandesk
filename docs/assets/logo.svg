@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
+  <title id="title">cleandesk</title>
+  <style>
+    .wood { fill: #334155; }
+    .paper { fill: #ffffff; stroke: #334155; }
+    .line { stroke: #10b981; }
+    .lock { fill: #10b981; }
+    .shackle { stroke: #10b981; }
+    @media (prefers-color-scheme: dark) {
+      .wood { fill: #cbd5e1; }
+      .paper { fill: #0f172a; stroke: #cbd5e1; }
+      .line { stroke: #34d399; }
+      .lock { fill: #34d399; }
+      .shackle { stroke: #34d399; }
+    }
+  </style>
+  <!-- one sheet on the desk: only what the task needs -->
+  <g transform="rotate(-6 52 46)">
+    <rect class="paper" x="34" y="22" width="36" height="46" rx="3" stroke-width="4"/>
+    <line class="line" x1="42" y1="34" x2="62" y2="34" stroke-width="4" stroke-linecap="round"/>
+    <line class="line" x1="42" y1="44" x2="62" y2="44" stroke-width="4" stroke-linecap="round"/>
+    <line class="line" x1="42" y1="54" x2="55" y2="54" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <!-- desk top and legs -->
+  <rect class="wood" x="12" y="72" width="104" height="9" rx="4.5"/>
+  <rect class="wood" x="18" y="81" width="7" height="33" rx="3"/>
+  <!-- locked drawer: the restricted area -->
+  <rect class="wood" x="70" y="81" width="40" height="33" rx="4"/>
+  <path class="shackle" d="M84 96 v-4 a6 6 0 0 1 12 0 v4" fill="none" stroke-width="3.5"/>
+  <rect class="lock" x="81" y="95" width="18" height="13" rx="3"/>
+</svg>

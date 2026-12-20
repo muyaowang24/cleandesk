@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 290" width="900" height="290" role="img" aria-labelledby="t d">
+  <title id="t">The three tiers of a clean desk</title>
+  <desc id="d">On the desk: always loaded, kept small and clean. In the drawers: working files, read when a task needs them. In the locked cabinet: the restricted area, read only with permission in the current session.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1e293b; }
+    .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+    .h { font-size: 19px; font-weight: 700; }
+    .sub { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+    .b { font-size: 14.5px; fill: #334155; }
+    .rule { font-size: 14px; font-weight: 600; }
+    .arrow { stroke: #94a3b8; stroke-width: 2; fill: none; }
+    .ah { fill: #94a3b8; }
+    .lbl { font-size: 12.5px; fill: #64748b; }
+    .g { fill: #059669; } .gb { fill: #10b981; }
+    .s { fill: #2563eb; } .sb { fill: #3b82f6; }
+    .a { fill: #b45309; } .ab { fill: #f59e0b; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e2e8f0; }
+      .card { fill: #0f172a; stroke: #334155; }
+      .b { fill: #cbd5e1; }
+      .lbl { fill: #94a3b8; }
+      .arrow { stroke: #64748b; } .ah { fill: #64748b; }
+      .g { fill: #34d399; } .s { fill: #60a5fa; } .a { fill: #fbbf24; }
+    }
+  </style>
+
+  <rect class="card" x="10" y="10" width="260" height="270" rx="14"/>
+  <rect class="gb" x="10" y="10" width="260" height="8" rx="4"/>
+  <text class="sub g" x="30" y="48">Tier 1 · always loaded</text>
+  <text class="h" x="30" y="76">On the desk</text>
+  <text class="b" x="30" y="108">Instruction files and their imports</text>
+  <text class="b" x="30" y="130">Memory index, skill descriptions</text>
+  <text class="b" x="30" y="152">MCP tool definitions</text>
+  <text class="rule g" x="30" y="196">Small, clean, reviewed</text>
+  <text class="rule g" x="30" y="216">like code.</text>
+  <text class="lbl" x="30" y="256">Paid for on every request.</text>
+
+  <path class="arrow" d="M 282 145 L 308 145"/>
+  <polygon class="ah" points="280,145 290,139 290,151"/>
+  <text class="lbl" x="276" y="128" text-anchor="start">on</text>
+  <text class="lbl" x="272" y="170" text-anchor="start">demand</text>
+
+  <rect class="card" x="320" y="10" width="260" height="270" rx="14"/>
+  <rect class="sb" x="320" y="10" width="260" height="8" rx="4"/>
+  <text class="sub s" x="340" y="48">Tier 2 · working files</text>
+  <text class="h" x="340" y="76">In the drawers</text>
+  <text class="b" x="340" y="108">Code and comments, notes</text>
+  <text class="b" x="340" y="130">Manuscript body, results</text>
+  <text class="b" x="340" y="152">Script output (summaries only)</text>
+  <text class="rule s" x="340" y="196">Read when a task needs them.</text>
+  <text class="rule s" x="340" y="216">Cite by author and year.</text>
+  <text class="lbl" x="340" y="256">Neutral, accurate identifiers.</text>
+
+  <path class="arrow" d="M 592 145 L 618 145"/>
+  <polygon class="ah" points="590,145 600,139 600,151"/>
+  <text class="lbl" x="584" y="128">clean</text>
+  <text class="lbl" x="588" y="170">note</text>
+
+  <rect class="card" x="630" y="10" width="260" height="270" rx="14"/>
+  <rect class="ab" x="630" y="10" width="260" height="8" rx="4"/>
+  <text class="sub a" x="650" y="48">Tier 3 · restricted</text>
+  <text class="h" x="650" y="76">In the locked cabinet</text>
+  <text class="b" x="650" y="108">Original documents, raw data</text>
+  <text class="b" x="650" y="130">Full citations, source addresses</text>
+  <text class="b" x="650" y="152">The term list</text>
+  <text class="rule a" x="650" y="196">Read only with permission,</text>
+  <text class="rule a" x="650" y="216">in the current session.</text>
+  <text class="lbl" x="650" y="256">One task, then a clean note.</text>
+</svg>
