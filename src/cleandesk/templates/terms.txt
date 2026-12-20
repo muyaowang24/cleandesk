@@ -1,0 +1,6 @@
+# Term list for `cleandesk scan` and `cleandesk check`.
+# One Python regular expression per line, matched case-insensitively; # starts a comment.
+# Examples of what belongs here: client or partner names under NDA, internal code names,
+# personal names, or domain vocabulary your methods do not use.
+# Agents must not read this file. cleandesk reports hits only as counts and as line numbers of
+# this file (L4, L5, ...), never the terms themselves.
