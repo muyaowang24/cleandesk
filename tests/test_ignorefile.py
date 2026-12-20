@@ -131,14 +131,14 @@ def test_agrees_with_git_check_ignore(tmp_path: Path) -> None:
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x", encoding="utf-8")
+    # NUL-separated input and output, so that no newline translation happens (Windows).
     proc = subprocess.run(
-        ["git", "-C", str(root), "check-ignore", "--no-index", "--stdin"],
-        input="\n".join(DIFFERENTIAL_FILES) + "\n",
+        ["git", "-C", str(root), "check-ignore", "--no-index", "--stdin", "-z"],
+        input="\0".join(DIFFERENTIAL_FILES).encode() + b"\0",
         capture_output=True,
-        text=True,
         check=False,
     )
-    ignored_by_git = set(proc.stdout.split())
+    ignored_by_git = {p for p in proc.stdout.decode().split("\0") if p}
     ours = spec(*DIFFERENTIAL_PATTERNS)
     for rel in DIFFERENTIAL_FILES:
         assert ours.match(rel) == (rel in ignored_by_git), rel
