@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "ask": [
+      "Read(restricted/**)",
+      "Edit(restricted/**)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*.local)",
+      "Read(**/*.pem)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cleandesk guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
