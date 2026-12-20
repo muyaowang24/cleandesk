@@ -66,6 +66,7 @@ jobs:
           node-version: "22"
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate ./plugins/cleandesk
+      - run: claude plugin validate ./plugins/cleandesk-guard
       - run: claude plugin validate .
 
   action:

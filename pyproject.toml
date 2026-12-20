@@ -81,7 +81,7 @@ ignore = [
 "scripts/**" = ["PLC0415"]
 # The guard is a standalone hook script (also shipped in the plugin); it stays close to os.path.
 "src/cleandesk/guard.py" = ["PTH"]
-"plugins/cleandesk/hooks/guard.py" = ["PTH"]
+"plugins/cleandesk-guard/hooks/guard.py" = ["PTH"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

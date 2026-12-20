@@ -10,7 +10,9 @@ import pytest
 from cleandesk import guard
 from conftest import MakeTree
 
-PLUGIN_COPY = Path(__file__).resolve().parents[1] / "plugins" / "cleandesk" / "hooks" / "guard.py"
+PLUGIN_COPY = (
+    Path(__file__).resolve().parents[1] / "plugins" / "cleandesk-guard" / "hooks" / "guard.py"
+)
 
 
 @pytest.fixture

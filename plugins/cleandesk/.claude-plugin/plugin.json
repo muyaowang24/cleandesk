@@ -14,12 +14,5 @@
     "privacy",
     "security",
     "agentignore"
-  ],
-  "network": {
-    "hosts": [
-      "github.com",
-      "pypi.org",
-      "files.pythonhosted.org"
-    ]
-  }
+  ]
 }

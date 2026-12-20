@@ -13,7 +13,7 @@ This is a guard rail for an honest agent, not a security boundary. Settings:
 ``CLEANDESK_GUARD=ask`` (default), ``deny`` (block instead of asking) or ``off``.
 
 This file must stay self-contained (standard library only): the Claude Code plugin ships a copy
-at plugins/cleandesk/hooks/guard.py, and a test checks that both copies are identical.
+at plugins/cleandesk-guard/hooks/guard.py, and a test checks that both copies are identical.
 """
 
 from __future__ import annotations

@@ -20,7 +20,8 @@ the method; this file stays short because it loads in every session.
 - Set up: `python -m pip install -e . --group dev` (Python 3.11 or later).
 - Check everything CI checks: `ruff format --check . && ruff check . && mypy && pytest`.
 - Audit this repository with its own tool: `cleandesk audit` and `cleandesk check --strict`.
-- After changing `src/cleandesk/guard.py`, copy it to `plugins/cleandesk/hooks/guard.py` (a test compares them).
+- After changing `src/cleandesk/guard.py`, copy it to `plugins/cleandesk-guard/hooks/guard.py` (a test compares
+  them). The `cleandesk` plugin holds skills only, so it stays eligible for the Claude plugin directory.
 - After changing audit output, regenerate the README screenshot: `python scripts/screenshot.py`.
 
 ## Repository maintenance
