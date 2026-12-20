@@ -122,8 +122,68 @@ def claude_rule_paths(project: Project, lines: list[str]) -> tuple[list[str], li
     return paths, skipped
 
 
-def update_claude_settings(existing: str | None, paths: list[str], mode: str) -> str:
-    """Add ``Read(...)`` and ``Edit(...)`` rules to permissions.ask (or .deny)."""
+# Secret files are always denied in Claude Code, whatever the mode chosen for other paths.
+SECRET_PATTERNS = frozenset(
+    {
+        ".env", ".env.*", ".env.local", ".env.*.local", "*.pem", "*.key", "*.p12", "*.pfx",
+        "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.keystore", "*.jks", ".netrc",
+        ".pypirc", "credentials.json", "secrets.yml", "secrets.yaml",
+    }
+)  # fmt: skip
+CLAUDE_STATE = ".claude/cleandesk-rules.json"
+
+
+def is_secret_pattern(line: str) -> bool:
+    text = line.strip().lstrip("/").removeprefix("**/")
+    return text in SECRET_PATTERNS
+
+
+def claude_rules(
+    project: Project, lines: list[str], mode: str
+) -> tuple[dict[str, list[str]], list[str]]:
+    """Permission rules for each list (``ask``/``deny``) and the patterns that were skipped."""
+    rules: dict[str, list[str]] = {"ask": [], "deny": []}
+    skipped: list[str] = []
+    for line in lines:
+        paths, skip = claude_rule_paths(project, [line])
+        skipped.extend(skip)
+        target = "deny" if is_secret_pattern(line) else mode
+        for path in paths:
+            for tool in ("Read", "Edit"):
+                rule = f"{tool}({path})"
+                if rule not in rules[target]:
+                    rules[target].append(rule)
+    return rules, skipped
+
+
+def previous_rules(existing_state: str | None) -> list[str]:
+    """Rules written by the last `sync` (from .claude/cleandesk-rules.json)."""
+    if not existing_state:
+        return []
+    try:
+        data = json.loads(existing_state)
+    except ValueError:
+        return []
+    rules = data.get("rules") if isinstance(data, dict) else None
+    return [r for r in rules if isinstance(r, str)] if isinstance(rules, list) else []
+
+
+def render_state(rules: dict[str, list[str]]) -> str:
+    data = {
+        "comment": "Rules written by `cleandesk sync`; it removes them again when they go stale.",
+        "rules": sorted({*rules["ask"], *rules["deny"]}),
+    }
+    return json.dumps(data, indent=2) + "\n"
+
+
+def update_claude_settings(
+    existing: str | None, rules: dict[str, list[str]], previous: list[str] | None = None
+) -> str:
+    """Write ``rules`` into permissions.ask and .deny, replacing the rules written last time.
+
+    Rules that the last `sync` wrote (``previous``) but that are no longer generated, or that
+    moved to the other list, are removed; every other rule and setting is kept.
+    """
     data: dict[str, Any]
     indent = 2
     if existing is None or not existing.strip():
@@ -141,15 +201,35 @@ def update_claude_settings(existing: str | None, paths: list[str], mode: str) ->
     permissions = data.setdefault("permissions", {})
     if not isinstance(permissions, dict):
         raise SyncError(f"{CLAUDE_SETTINGS}: 'permissions' must be an object")
-    rules = permissions.setdefault(mode, [])
-    if not isinstance(rules, list):
-        raise SyncError(f"{CLAUDE_SETTINGS}: 'permissions.{mode}' must be a list")
-    for path in paths:
-        for tool in ("Read", "Edit"):
-            rule = f"{tool}({path})"
-            if rule not in rules:
-                rules.append(rule)
+    stale = set(previous or ())
+    for key in ("ask", "deny"):
+        wanted = rules.get(key, [])
+        if key not in permissions and not wanted:
+            continue
+        current = permissions.setdefault(key, [])
+        if not isinstance(current, list):
+            raise SyncError(f"{CLAUDE_SETTINGS}: 'permissions.{key}' must be a list")
+        kept = [r for r in current if not (r in stale and r not in wanted)]
+        kept.extend(r for r in wanted if r not in kept)
+        permissions[key] = kept
     return json.dumps(data, indent=indent, ensure_ascii=False) + "\n"
+
+
+def copilot_paths(lines: list[str]) -> list[str]:
+    """Translate gitignore patterns into Copilot content-exclusion paths (fnmatch, rooted)."""
+    out: list[str] = []
+    for line in lines:
+        pattern = parse_line(line)
+        if pattern is None or pattern.negated:
+            continue
+        text = line.strip().removeprefix("\\").rstrip("/")
+        body = text.lstrip("/")
+        if pattern.dir_only:
+            body += "/**"
+        path = "/" + body if pattern.anchored else ("**/" + body if pattern.dir_only else body)
+        if path not in out:
+            out.append(path)
+    return out
 
 
 def plan_sync(
@@ -170,22 +250,23 @@ def plan_sync(
                 old = _read(project.root / name)
                 plan.changes.append(Change(name, target, old, update_ignore_file(old, lines)))
         elif target == "claude":
-            paths, skipped = claude_rule_paths(project, lines)
+            rules, skipped = claude_rules(project, lines, mode)
             plan.skipped_patterns.extend(skipped)
-            path = project.root / CLAUDE_SETTINGS
-            old = _read(path)
-            plan.changes.append(
-                Change(CLAUDE_SETTINGS, target, old, update_claude_settings(old, paths, mode))
-            )
+            old_state = _read(project.root / CLAUDE_STATE)
+            old = _read(project.root / CLAUDE_SETTINGS)
+            new = update_claude_settings(old, rules, previous_rules(old_state))
+            plan.changes.append(Change(CLAUDE_SETTINGS, target, old, new))
+            plan.changes.append(Change(CLAUDE_STATE, target, old_state, render_state(rules)))
         elif target == "copilot":
+            paths = ", ".join(f'"{p}"' for p in copilot_paths(lines))
             plan.notes.append(
-                "GitHub Copilot: content exclusion is a GitHub setting (Repository settings > "
-                "Copilot > Content exclusion). Add: "
-                + ", ".join(f'"/{p.lstrip("/")}"' for p in lines if not p.startswith("!"))
+                "GitHub Copilot: content exclusion is a GitHub setting (repository settings, "
+                f"Copilot, Content exclusion). Add, after checking the syntax: {paths}"
             )
         else:
             scope = agent.ignore_scope or "see docs/agents.md"
-            plan.notes.append(f"{agent.name}: no ignore file to write; {scope}")
+            prefix = "" if scope.startswith("no ignore file") else "no ignore file to write; "
+            plan.notes.append(f"{agent.name}: {prefix}{scope}")
     return plan
 
 

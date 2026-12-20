@@ -40,21 +40,36 @@ def test_claude_rule_paths(make_tree: MakeTree) -> None:
     assert skipped == ["!keep.pem"]
 
 
+RESTRICTED_ASK = {"ask": ["Read(restricted/**)", "Edit(restricted/**)"], "deny": []}
+
+
 def test_update_claude_settings_merges_and_is_idempotent() -> None:
     existing = json.dumps({"permissions": {"allow": ["Bash(ls)"], "ask": ["Read(x)"]}}, indent=4)
-    updated = update_claude_settings(existing, ["restricted/**"], "ask")
+    updated = update_claude_settings(existing, RESTRICTED_ASK)
     data = json.loads(updated)
     assert data["permissions"]["allow"] == ["Bash(ls)"]
     assert data["permissions"]["ask"] == ["Read(x)", "Read(restricted/**)", "Edit(restricted/**)"]
+    assert "deny" not in data["permissions"]
     assert updated.splitlines()[1].startswith("    ")  # indentation kept
-    assert update_claude_settings(updated, ["restricted/**"], "ask") == updated
+    assert update_claude_settings(updated, RESTRICTED_ASK) == updated
+
+
+def test_stale_and_moved_rules_are_removed_but_user_rules_kept() -> None:
+    first = update_claude_settings('{"permissions": {"ask": ["Read(mine)"]}}', RESTRICTED_ASK)
+    previous = RESTRICTED_ASK["ask"]
+    moved = {"ask": [], "deny": ["Read(restricted/**)", "Edit(restricted/**)"]}
+    data = json.loads(update_claude_settings(first, moved, previous))
+    assert data["permissions"]["ask"] == ["Read(mine)"]
+    assert data["permissions"]["deny"] == moved["deny"]
+    gone = json.loads(update_claude_settings(first, {"ask": [], "deny": []}, previous))
+    assert gone["permissions"]["ask"] == ["Read(mine)"]
 
 
 def test_update_claude_settings_rejects_bad_json() -> None:
     with pytest.raises(SyncError, match="not valid JSON"):
-        update_claude_settings("{oops", ["x"], "ask")
+        update_claude_settings("{oops", RESTRICTED_ASK)
     with pytest.raises(SyncError, match="must be a list"):
-        update_claude_settings('{"permissions": {"deny": "x"}}', ["x"], "deny")
+        update_claude_settings('{"permissions": {"ask": "x"}}', RESTRICTED_ASK)
 
 
 def test_detect_targets(make_tree: MakeTree) -> None:
@@ -66,14 +81,25 @@ def test_plan_and_apply_sync(make_tree: MakeTree) -> None:
     root = make_tree({".agentignore": AGENTIGNORE, "CLAUDE.md": "x", ".cursorignore": "build/\n"})
     project = load(root)
     plan = plan_sync(project)
-    assert {c.path for c in plan.pending} == {".claude/settings.json", ".cursorignore"}
+    assert {c.path for c in plan.pending} == {
+        ".claude/settings.json",
+        ".claude/cleandesk-rules.json",
+        ".cursorignore",
+    }
     assert plan.skipped_patterns == ["!keep.pem"]
     apply_sync(project, plan)
     cursor = (root / ".cursorignore").read_text(encoding="utf-8")
     assert cursor.startswith("build/\n") and "restricted/" in cursor and "!keep.pem" in cursor
     settings = json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))
     assert "Read(restricted/**)" in settings["permissions"]["ask"]
+    assert "Read(*.pem)" in settings["permissions"]["deny"]  # secrets are always denied
     assert plan_sync(load(root)).pending == []  # idempotent
+
+    (root / ".agentignore").write_text("*.pem\n", encoding="utf-8")
+    apply_sync(load(root), plan_sync(load(root)))
+    settings = json.loads((root / ".claude/settings.json").read_text(encoding="utf-8"))
+    assert settings["permissions"]["ask"] == []
+    assert settings["permissions"]["deny"] == ["Read(*.pem)", "Edit(*.pem)"]
 
 
 def test_deny_mode_and_notes(make_tree: MakeTree) -> None:
@@ -81,6 +107,7 @@ def test_deny_mode_and_notes(make_tree: MakeTree) -> None:
     plan = plan_sync(load(root), ["claude", "copilot", "codex"], claude_mode="deny")
     settings = json.loads(plan.changes[0].new)
     assert settings["permissions"]["deny"] == ["Read(restricted/**)", "Edit(restricted/**)"]
+    assert "ask" not in settings["permissions"]
     assert any("Content exclusion" in n for n in plan.notes)
     assert any(n.startswith("OpenAI Codex") for n in plan.notes)
 
@@ -104,3 +131,10 @@ def test_errors(make_tree: MakeTree) -> None:
         plan_sync(load(make_tree({"a": "x"})))
     with pytest.raises(SyncError, match="unknown target"):
         plan_sync(load(make_tree({".agentignore": "x/\n"}, name="p2")), ["nope"])
+
+
+def test_copilot_paths() -> None:
+    from cleandesk.sync import copilot_paths
+
+    lines = ["restricted/", "/data/raw/", "*.pem", "docs/secret.md", "!keep.pem"]
+    assert copilot_paths(lines) == ["**/restricted/**", "/data/raw/**", "*.pem", "/docs/secret.md"]
