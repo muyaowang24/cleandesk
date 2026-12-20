@@ -30,7 +30,7 @@ def test_access_rules_match_what_init_writes() -> None:
 
 def test_claude_settings_template() -> None:
     data = json.loads(read("templates/claude/settings.json"))
-    assert "Read(restricted/**)" in data["permissions"]["ask"]
+    assert "Read(/restricted/**)" in data["permissions"]["ask"]
     command = data["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     assert command == "cleandesk guard"
 

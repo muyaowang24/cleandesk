@@ -16,3 +16,6 @@ Restricted material is read only with the user's permission in the current sessi
    `restricted/sources.md`, appended without reading the rest.
 4. Leave nothing else behind: no copied passages, raw records or original file names in working files.
 5. When the note is written, suggest ending this session. Later sessions read the note, not the original.
+
+If the session is blocked by a safety check, stop and suggest the user report it with `/feedback`. Never
+rephrase, split or encode the material to get it past a check.

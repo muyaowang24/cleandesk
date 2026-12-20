@@ -48,7 +48,7 @@
   <text class="b" x="340" y="130">Manuscript body, results</text>
   <text class="b" x="340" y="152">Script output (summaries only)</text>
   <text class="rule s" x="340" y="196">Read when a task needs them.</text>
-  <text class="rule s" x="340" y="216">Cite by author and year.</text>
+  <text class="rule s" x="340" y="216">Cite by authors and year.</text>
   <text class="lbl" x="340" y="256">Neutral, accurate identifiers.</text>
 
   <path class="arrow" d="M 592 145 L 618 145"/>

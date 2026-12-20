@@ -20,6 +20,7 @@ files, because agents change quickly.
 git clone https://github.com/muyaowang24/cleandesk
 cd cleandesk
 python -m venv .venv && . .venv/bin/activate
+python -m pip install --upgrade pip   # --group needs pip 25.1 or later
 python -m pip install -e . --group dev
 ```
 
