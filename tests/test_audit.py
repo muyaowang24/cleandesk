@@ -105,14 +105,10 @@ def test_findings_in_loaded_files(make_tree: MakeTree, home: Path) -> None:
 def test_html_comments_flagged_unless_only_claude_reads_the_file(
     make_tree: MakeTree, home: Path
 ) -> None:
-    root = make_tree(
-        {
-            "CLAUDE.local.md": "<!-- stripped by Claude Code -->\nRules\n",
-            "CLAUDE.md": "<!-- Cursor and Copilot read this -->\nRules\n",
-        }
-    )
+    root = make_tree({"CLAUDE.md": "<!-- Cursor and Copilot read this -->\nRules\n"})
+    write_tree(home, {".claude/CLAUDE.md": "<!-- stripped by Claude Code -->\nRules\n"})
     files = by_display(audit(load(root), home=home))
-    assert files["CLAUDE.local.md"].findings == []
+    assert files["~/.claude/CLAUDE.md"].findings == []
     assert [f.kind for f in files["CLAUDE.md"].findings] == ["hidden-comment"]
 
 
@@ -192,3 +188,33 @@ def test_scan_all_checks_other_files(make_tree: MakeTree, home: Path) -> None:
 
 def test_claude_project_dir_name() -> None:
     assert claude_project_dir_name(Path("/Users/you/my.proj")) == "-Users-you-my-proj"
+
+
+def test_first_match_for_codex_and_warp(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"AGENTS.override.md": "o\n", "AGENTS.md": "a\n", "WARP.md": "w\n"})
+    files = by_display(audit(load(root), home=home))
+    assert "codex" in files["AGENTS.override.md"].agents
+    assert "codex" not in files["AGENTS.md"].agents
+    assert "warp" in files["WARP.md"].agents and "warp" not in files["AGENTS.md"].agents
+
+
+def test_parent_agents_md_only_below_home(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    root = home / "work" / "proj"
+    write_tree(home, {"work/AGENTS.md": "parent rules\n"})
+    write_tree(tmp_path, {"AGENTS.md": "above home\n"})
+    write_tree(root, {"README.md": "x\n"})
+    (root / ".git").mkdir()
+    report = audit(load(root), home=home)
+    parents = {f.display: f.agents for f in report.files if f.scope == "parent"}
+    assert parents == {"~/work/AGENTS.md": ("opencode", "amp")}
+
+
+def test_home_first_match_falls_back_to_claude_md(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"README.md": "x\n"})
+    write_tree(home, {".claude/CLAUDE.md": "user rules\n"})
+    files = by_display(audit(load(root), home=home))
+    assert {"claude", "opencode", "kilo"} <= set(files["~/.claude/CLAUDE.md"].agents)
+    write_tree(home, {".config/opencode/AGENTS.md": "own\n"})
+    files = by_display(audit(load(root), home=home))
+    assert "opencode" not in files["~/.claude/CLAUDE.md"].agents

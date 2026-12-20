@@ -68,7 +68,6 @@ class Config:
     terms: str | None = None
     budget: int = 0
     max_bytes: int = DEFAULT_MAX_BYTES
-    restricted: list[str] = field(default_factory=list)
     targets: list[str] = field(default_factory=list)
     claude_mode: str = "ask"
     source: str | None = None
@@ -94,7 +93,7 @@ class Config:
 
     @classmethod
     def _from_dict(cls, data: dict[str, Any], source: str | None) -> Config:
-        known = {"terms", "budget", "max_bytes", "restricted", "targets", "claude_mode"}
+        known = {"terms", "budget", "max_bytes", "targets", "claude_mode"}
         unknown = sorted(set(data) - known)
         if unknown:
             raise ConfigError(f"{source}: unknown setting(s): {', '.join(unknown)}")
@@ -105,8 +104,6 @@ class Config:
             cfg.budget = _expect(data, "budget", int, source)
         if "max_bytes" in data:
             cfg.max_bytes = _expect(data, "max_bytes", int, source)
-        if "restricted" in data:
-            cfg.restricted = _expect_str_list(data, "restricted", source)
         if "targets" in data:
             cfg.targets = _expect_str_list(data, "targets", source)
         if "claude_mode" in data:
@@ -162,7 +159,7 @@ class Project:
     def load(cls, start: Path, extra_offdesk: Iterable[str] = ()) -> Project:
         root = find_root(start)
         config = Config.load(root)
-        spec, source = load_offdesk(root, [*config.restricted, *extra_offdesk])
+        spec, source = load_offdesk(root, extra_offdesk)
         return cls(
             root=root,
             config=config,
@@ -178,12 +175,29 @@ class Project:
     def is_offdesk(self, rel: str, is_dir: bool = False) -> bool:
         return self.offdesk.match(rel, is_dir)
 
-    def files(self, include_ignored: bool = False) -> list[str]:
-        """List on-desk files (relative paths): Git-visible files, or a walk of the tree."""
+    def files(self, include_ignored: bool = False, include_offdesk: bool = False) -> list[str]:
+        """Working files (relative paths): Git-visible files, or a walk of the tree.
+
+        Off-desk paths (listed in .agentignore) are left out unless ``include_offdesk``.
+        """
         names = None if include_ignored else git_files(self.root) if self.is_git else None
         if names is None:
             names = list(walk_files(self.root))
-        return sorted(n for n in names if n != ".git" and not self.is_offdesk(n))
+        return sorted(
+            n for n in names if n != ".git" and (include_offdesk or not self.is_offdesk(n))
+        )
+
+    def offdesk_dirs(self) -> list[str]:
+        """Plain directory names among the off-desk patterns (``restricted/`` -> ``restricted``)."""
+        names: list[str] = []
+        for pattern in self.offdesk.patterns:
+            text = pattern.text.strip()
+            if pattern.negated or not pattern.dir_only or any(c in text for c in "*?["):
+                continue
+            name = text.strip("/")
+            if name and "/" not in name and name not in names:
+                names.append(name)
+        return names
 
 
 def load_offdesk(root: Path, extra: Iterable[str] = ()) -> tuple[IgnoreSpec, str | None]:

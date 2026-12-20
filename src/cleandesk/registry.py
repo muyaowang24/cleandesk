@@ -167,7 +167,7 @@ AGENTS: dict[str, Agent] = {
         Agent(
             "zed",
             "Zed",
-            ignore_scope="no ignore file; private_files in .zed/settings.json",
+            ignore_scope="no ignore file; private_files and file_scan_exclusions settings",
             markers=(".rules", ".zed"),
         ),
         Agent(
@@ -264,13 +264,23 @@ AGENTS: dict[str, Agent] = {
             ignore_scope="no ignore file; sandbox.filesystem.denyRead",
             markers=(".factory",),
         ),
-        Agent("antigravity", "Antigravity CLI", ignore_scope="see its documentation"),
+        Agent(
+            "antigravity",
+            "Antigravity CLI",
+            ignore_scope="no ignore file; Strict mode honors .gitignore",
+        ),
         Agent("openhands", "OpenHands", ignore_scope="no ignore file", markers=(".openhands",)),
         Agent(
             "trae",
             "Trae",
             ignore_scope="indexing ignore file being discontinued",
             markers=(".trae",),
+        ),
+        Agent(
+            "tabnine",
+            "Tabnine",
+            ignore_scope="no ignore file in the IDE; the CLI's .tabnineignore ends with the CLI",
+            markers=(".tabnine", "TABNINE.md"),
         ),
     ]
 }
@@ -289,24 +299,21 @@ SHORT_NAMES = {
 
 # Agents that read AGENTS.md from the project root (besides the FIRST_MATCH fallbacks).
 AGENTS_MD_READERS: tuple[str, ...] = (
-    "codex", "cursor", "copilot", "windsurf", "jetbrains", "cline", "roo", "continue", "goose",
-    "crush", "kiro", "augment", "qwen", "warp", "factory", "openhands", "antigravity",
+    "cursor", "copilot", "windsurf", "jetbrains", "cline", "goose", "crush", "kiro", "augment",
+    "qwen", "factory", "openhands", "antigravity",
 )  # fmt: skip
 
 # Project files loaded at the start of a session (paths relative to the project root). Files that
 # an agent reads only as a fallback, or only the first of a list, are in FIRST_MATCH instead.
 PROJECT_SOURCES: list[Source] = [
-    Source(
-        "CLAUDE.md",
-        ("claude", "cursor", "copilot", "windsurf", "continue", "augment", "crush", "factory"),
-    ),
+    Source("CLAUDE.md", ("claude", "cursor", "copilot", "windsurf", "augment", "crush", "factory")),
     Source(".claude/CLAUDE.md", ("claude", "copilot")),
-    Source("CLAUDE.local.md", ("claude",), note="personal; keep it out of Git"),
+    Source("CLAUDE.local.md", ("claude", "crush"), note="personal; keep it out of Git"),
     Source(".claude/rules/**/*.md", ("claude", "amp"), paths_rule),
     Source("AGENTS.md", AGENTS_MD_READERS),
-    Source("AGENTS.override.md", ("codex",), note="replaces AGENTS.md for Codex"),
     Source("AGENTS.local.md", ("windsurf", "roo"), note="personal; keep it out of Git"),
-    Source("GEMINI.md", ("gemini", "copilot", "crush", "antigravity")),
+    Source("AGENT.md", ("windsurf", "openhands", "gemini-code-assist")),
+    Source("GEMINI.md", ("gemini", "gemini-code-assist", "copilot", "crush", "antigravity")),
     Source(".github/copilot-instructions.md", ("copilot", "crush")),
     Source(".github/instructions/**/*.instructions.md", ("copilot",), copilot_instructions),
     Source(".cursor/rules/**/*.mdc", ("cursor", "cline", "crush", "windsurf"), cursor_rule),
@@ -337,54 +344,88 @@ PROJECT_SOURCES: list[Source] = [
     Source("QWEN.md", ("qwen",)),
     Source(".qwen/QWEN.local.md", ("qwen",), note="personal; keep it out of Git"),
     Source(".qwen/rules/**/*.md", ("qwen",)),
-    Source("WARP.md", ("warp",)),
+    Source(".openhands/microagents/repo.md", ("openhands",)),
+    Source(".tabnine/guidelines/**/*.md", ("tabnine",)),
+    Source("TABNINE.md", ("tabnine",)),
     Source(".agents/rules/**/*.md", ("antigravity",)),
     Source(".trae/rules/**/*.md", ("trae",), cursor_rule),
 ]
 
 # Agents that load only the first existing file of a list (fallbacks), from the project root.
 FIRST_MATCH: dict[str, tuple[str, ...]] = {
+    "codex": ("AGENTS.override.md", "AGENTS.md"),
     "zed": (
         ".rules", ".cursorrules", ".windsurfrules", ".clinerules",
         ".github/copilot-instructions.md", "AGENT.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
     ),
+    "roo": ("AGENTS.md", "AGENT.md"),
+    "continue": ("AGENTS.md", "AGENT.md", "CLAUDE.md"),
+    "kilo": ("AGENTS.md", "AGENT.md", "CLAUDE.md"),
     "opencode": ("AGENTS.md", "CLAUDE.md"),
-    "kilo": ("AGENTS.md", "CLAUDE.md"),
     "amp": ("AGENTS.md", "AGENT.md", "CLAUDE.md"),
+    "warp": ("WARP.md", "AGENTS.md"),
 }  # fmt: skip
+
+# The same, for files in the home directory.
+HOME_FIRST_MATCH: dict[str, tuple[str, ...]] = {
+    "codex": ("~/.codex/AGENTS.override.md", "~/.codex/AGENTS.md"),
+    "opencode": ("~/.config/opencode/AGENTS.md", "~/.claude/CLAUDE.md"),
+    "kilo": ("~/.config/kilo/AGENTS.md", "~/.claude/CLAUDE.md"),
+}
+
+# Agents that read instruction files from the directories above the project, and which files.
+# Claude Code goes up to the filesystem root; the others stop at the home directory.
+PARENT_FILES: dict[str, tuple[str, ...]] = {
+    "CLAUDE.md": ("claude",),
+    "CLAUDE.local.md": ("claude",),
+    "AGENTS.md": ("opencode", "amp"),
+}
+PARENT_AGENTS_ABOVE_HOME = frozenset({"claude"})
+
+# Managed (organization-wide) instruction files outside the home directory.
+SYSTEM_FILES: dict[str, tuple[str, ...]] = {
+    "/Library/Application Support/ClaudeCode/CLAUDE.md": ("claude",),
+    "/etc/claude-code/CLAUDE.md": ("claude",),
+    "C:/Program Files/ClaudeCode/CLAUDE.md": ("claude",),
+}
 
 # Files in the user's home directory loaded in every project.
 HOME_SOURCES: list[Source] = [
     Source("~/.claude/CLAUDE.md", ("claude",)),
     Source("~/.claude/rules/**/*.md", ("claude",), paths_rule),
-    Source("~/.codex/AGENTS.md", ("codex",)),
-    Source("~/.codex/AGENTS.override.md", ("codex",)),
-    Source("~/.gemini/GEMINI.md", ("gemini",)),
+    Source("~/.gemini/GEMINI.md", ("gemini", "antigravity")),
+    Source("~/.gemini/AGENTS.md", ("antigravity",)),
+    Source("~/.gemini/config/AGENTS.md", ("antigravity",)),
+    Source("~/.gemini/config/GEMINI.md", ("antigravity",)),
+    Source("~/.gemini/config/rules/**/*.md", ("antigravity",)),
     Source("~/.copilot/copilot-instructions.md", ("copilot",)),
-    Source("~/.copilot/instructions/**/*.md", ("copilot",)),
+    Source("~/.copilot/instructions/**/*.instructions.md", ("copilot",)),
     Source("~/.cursor/rules/**/*.mdc", ("cursor",), cursor_rule),
     Source("~/.devin/global_rules.md", ("windsurf",)),
+    Source("~/.devin/rules/**/*.md", ("windsurf",), trigger_rule),
+    Source("~/.config/devin/AGENTS.md", ("windsurf",)),
     Source("~/.codeium/windsurf/memories/global_rules.md", ("windsurf",), note="legacy"),
     Source("~/.junie/AGENTS.md", ("jetbrains",)),
     Source("~/.config/zed/AGENTS.md", ("zed",)),
     Source("~/.cline/rules/**/*.md", ("cline",), paths_rule),
     Source("~/Documents/Cline/Rules/**/*.md", ("cline",), paths_rule),
-    Source("~/.agents/AGENTS.md", ("cline", "warp")),
+    Source("~/Cline/Rules/**/*.md", ("cline",), paths_rule),
+    Source("~/.agents/AGENTS.md", ("cline", "warp", "goose")),
     Source("~/.roo/rules/**/*", ("roo",)),
-    Source("~/.config/kilo/AGENTS.md", ("kilo",)),
-    Source("~/.config/opencode/AGENTS.md", ("opencode",)),
     Source("~/.config/amp/AGENTS.md", ("amp",)),
     Source("~/.config/AGENTS.md", ("amp", "crush")),
     Source("~/.config/goose/.goosehints", ("goose",)),
+    Source("~/.config/goose/AGENTS.md", ("goose",)),
     Source("~/.config/crush/CRUSH.md", ("crush",)),
     Source("~/.kiro/steering/**/*.md", ("kiro",), kiro_steering),
-    Source("~/.augment/rules/**/*.md", ("augment",), augment_rule),
+    Source("~/.augment/rules/**/*.md", ("augment",)),
+    Source("~/.augment/user-guidelines.md", ("augment",)),
     Source("~/.qwen/QWEN.md", ("qwen",)),
     Source("~/.qwen/AGENTS.md", ("qwen",)),
 ]
 
 # Agents whose instruction files support ``@path`` imports, with the maximum import depth.
-IMPORT_DEPTH: dict[str, int] = {"claude": 4, "gemini": 5, "qwen": 5, "amp": 4, "goose": 4}
+IMPORT_DEPTH: dict[str, int] = {"claude": 4, "gemini": 5, "qwen": 5, "amp": 5, "goose": 3}
 
 # Claude Code reads AGENTS.md only when no CLAUDE.md or CLAUDE.local.md is in the hierarchy.
 CLAUDE_FILES = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md")

@@ -83,6 +83,10 @@ def resolve_terms_source(project: Project, explicit: str | None) -> tuple[str, s
     default = project.root / DEFAULT_TERMS_FILE
     if default.is_file():
         return _read_list(default, DEFAULT_TERMS_FILE)
+    for name in project.offdesk_dirs():
+        candidate = project.root / name / "terms.txt"
+        if candidate.is_file():
+            return _read_list(candidate, f"{name}/terms.txt")
     return None
 
 

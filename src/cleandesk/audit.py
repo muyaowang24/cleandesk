@@ -136,8 +136,9 @@ class Auditor:
 
     def run(self, scan_all: bool = False) -> AuditReport:
         root = self.project.root
+        parents = list(self._parent_files())
         has_claude_md = any((root / name).is_file() for name in registry.CLAUDE_FILES)
-        has_claude_md |= any(self._parent_claude_files())
+        has_claude_md |= any("claude" in agents for _, agents in parents)
 
         found: dict[Path, tuple[set[str], registry.Classifier, str]] = {}
         for source in registry.PROJECT_SOURCES:
@@ -157,12 +158,21 @@ class Auditor:
             self._add(path, "project", ordered, classify, note=note)
 
         if self.include_home:
-            for path in self._parent_claude_files():
-                self._add(path, "parent", ("claude",), registry.always)
+            for path, readers in parents:
+                self._add(path, "parent", readers, registry.always)
+            for raw, readers in registry.SYSTEM_FILES.items():
+                system = Path(raw)
+                if system.is_file():
+                    self._add(system, "managed", readers, registry.always)
             for source in registry.HOME_SOURCES:
                 base, pattern = self.home, source.pattern.removeprefix("~/")
                 for path in self._glob(base, pattern):
                     self._add(path, "home", source.agents, source.classify)
+            for agent, names in registry.HOME_FIRST_MATCH.items():
+                candidates = (self.home / n.removeprefix("~/") for n in names)
+                first = next((c for c in candidates if c.is_file()), None)
+                if first is not None:
+                    self._add(first, "home", (agent,), registry.always)
             self._add_memory()
             self._add_skills(self.home / ".claude" / "skills", "home")
             self._add_subagents(self.home / ".claude" / "agents", "home")
@@ -177,15 +187,26 @@ class Auditor:
             self._scan_all()
         return self.report
 
-    def _parent_claude_files(self) -> Iterable[Path]:
-        """CLAUDE.md and CLAUDE.local.md in every directory above the root (not ``/``)."""
+    def _parent_files(self) -> Iterable[tuple[Path, tuple[str, ...]]]:
+        """Instruction files in the directories above the root, with the agents that read them.
+
+        Claude Code reads up to the filesystem root (not ``/`` itself); OpenCode and Amp stop at
+        the home directory.
+        """
+        home = self.home.resolve()
         for directory in self.project.root.parents:
             if directory.parent == directory:
                 break
-            for name in ("CLAUDE.md", "CLAUDE.local.md"):
+            within_home = directory == home or home in directory.parents
+            for name, readers in registry.PARENT_FILES.items():
                 path = directory / name
-                if path.is_file():
-                    yield path
+                if not path.is_file():
+                    continue
+                agents = tuple(
+                    a for a in readers if within_home or a in registry.PARENT_AGENTS_ABOVE_HOME
+                )
+                if agents:
+                    yield path, agents
 
     def _glob(self, base: Path, pattern: str) -> list[Path]:
         if not any(ch in pattern for ch in "*?["):
@@ -416,7 +437,7 @@ class Auditor:
 
     def _scan_all(self) -> None:
         loaded = {f.path.resolve() for f in self.report.files}
-        for rel in self.project.files():
+        for rel in self.project.files(include_offdesk=True):
             path = self.project.root / rel
             if path.resolve() in loaded:
                 continue
