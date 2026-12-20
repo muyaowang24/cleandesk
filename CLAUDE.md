@@ -13,15 +13,8 @@ canonical document; extend it rather than creating parallel documents.
   the case it came from. Examples stay generic.
 - **Scope.** Reducing false positives on work that is genuinely outside the sensitive field; never disguising
   domain research or a code-word scheme. Keep the "Scope and non-goals" section of the README intact.
-- **Language.** Only the chat replies to the user are in Chinese. Everything else is in English: files,
-  documents, artifacts, commit messages, code and comments, prompts to subagents or other models, tool-call
-  descriptions, and the agent's own reasoning.
-- **Git.** The Git directory is at `/Users/wangmuyao/.gitstore/context-hygiene.git` (`.git` here is a pointer
-  file; pass `--repo muyaowang24/context-hygiene` to `gh`). A `post-commit` hook pushes every commit to the private
-  repository `github.com/muyaowang24/context-hygiene`; after committing, check that `autopush.log` in the Git
-  directory ends with `ok`. Keep the working tree clean after each completed change.
-- **Publishing.** Making the repository public, adding a license or posting it anywhere needs the user's explicit
-  approval.
+- **Language.** Everything in this repository is in English: files, documents, commit messages, code and
+  comments.
 
 ## Repository maintenance
 
@@ -42,8 +35,8 @@ Maintain the project as a professional open-source repository from the start, ev
 - **Structure.** Follow the conventions of the language the tool is written in (package directory, `tests/`).
   Longer guides go in `docs/` once the README becomes too long; reusable instruction-file and skill templates in
   `templates/`; CI, issue and pull-request templates in `.github/`. Community files at the top level as they
-  become relevant: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, and `LICENSE` (needs approval, see
-  "Publishing"). Create a directory when its first real file exists; do not scaffold empty trees.
+  become relevant: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and `LICENSE`. Create a directory
+  when its first real file exists; do not scaffold empty trees.
 - **Quality.** Every code change comes with tests. Formatting and lint configuration are checked in and run in
   CI together with the tests. Documentation is updated in the same pull request as the behavior it describes.
 - **Git state.** Before starting, check the branch and `git status`. At the end of each task: working tree clean,
