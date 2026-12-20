@@ -1,0 +1,430 @@
+"""Audit what agents load automatically from a project and the user's home directory."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from cleandesk import frontmatter, registry
+from cleandesk.detect import (
+    ERROR,
+    INFO,
+    WARNING,
+    Finding,
+    find_html_comments,
+    find_invisible,
+    find_personal,
+    find_secrets,
+)
+from cleandesk.ignorefile import IgnoreSpec
+from cleandesk.project import READABLE_DOCUMENTS, Project, git_files, read_text
+from cleandesk.terms import TermList, count_hits
+from cleandesk.tokens import estimate_tokens
+
+MEMORY_MAX_LINES = 200
+MEMORY_MAX_BYTES = 25_000
+
+
+@dataclass
+class LoadedFile:
+    """A file that some agent puts into its context without being asked."""
+
+    path: Path
+    display: str
+    scope: str  # project, parent, home, import, memory, skill, subagent
+    agents: tuple[str, ...]
+    when: str
+    tokens: int = 0
+    lines: int = 0
+    findings: list[Finding] = field(default_factory=list)
+    term_hits: int = 0
+    imported_by: str | None = None
+    note: str = ""
+
+
+@dataclass
+class AuditReport:
+    root: Path
+    files: list[LoadedFile] = field(default_factory=list)
+    project_findings: list[tuple[str, Finding]] = field(default_factory=list)
+    mcp_servers: dict[str, list[str]] = field(default_factory=dict)
+    documents_on_desk: list[str] = field(default_factory=list)
+    terms_source: str | None = None
+    budget: int = 0
+    scanned_all: int = 0
+
+    def always_tokens(self) -> dict[str, int]:
+        """Estimated tokens each agent loads at the start of every session."""
+        totals: dict[str, int] = {}
+        for f in self.files:
+            if f.when != registry.ALWAYS:
+                continue
+            for agent in f.agents:
+                totals[agent] = totals.get(agent, 0) + f.tokens
+        return dict(sorted(totals.items(), key=lambda kv: (-kv[1], kv[0])))
+
+    def all_findings(self) -> list[tuple[str, Finding]]:
+        out = [(f.display, finding) for f in self.files for finding in f.findings]
+        out.extend(self.project_findings)
+        if self.budget:
+            over = {a: n for a, n in self.always_tokens().items() if n > self.budget}
+            if over:
+                names = ", ".join(registry.agent_name(a) for a in over)
+                message = (
+                    f"up to {max(over.values()):,} tokens load at session start, over the "
+                    f"budget of {self.budget:,} ({names})"
+                )
+                out.append(("(budget)", Finding(0, "budget", message, ERROR)))
+        return out
+
+    def count(self, severity: str) -> int:
+        return sum(1 for _, f in self.all_findings() if f.severity == severity)
+
+
+_FENCE_RE = re.compile(r"^(```|~~~).*?^\1[ \t]*$", re.DOTALL | re.MULTILINE)
+_CODE_SPAN_RE = re.compile(r"`[^`\n]*`")
+_IMPORT_RE = re.compile(r"(?<![\w@`'\"/])@((?:\\ |[^\s`'\"()\[\]<>])+)")
+
+
+def find_imports(text: str) -> list[tuple[int, str]]:
+    """``@path`` imports outside code fences and code spans, as ``(line, path)``."""
+
+    def blank(match: re.Match[str]) -> str:
+        return re.sub(r"[^\n]", " ", match.group(0))
+
+    masked = _CODE_SPAN_RE.sub(blank, _FENCE_RE.sub(blank, text))
+    out: list[tuple[int, str]] = []
+    for match in _IMPORT_RE.finditer(masked):
+        raw = match.group(1).rstrip(".,;:!?)")
+        if "/" not in raw and "." not in raw and not raw.startswith("~"):
+            continue  # an @mention such as @user, not a path
+        line = masked.count("\n", 0, match.start()) + 1
+        out.append((line, raw.replace("\\ ", " ")))
+    return out
+
+
+def claude_project_dir_name(root: Path) -> str:
+    """Directory name Claude Code uses under ~/.claude/projects (observed, not documented)."""
+    return re.sub(r"[^A-Za-z0-9]", "-", str(root))
+
+
+class Auditor:
+    def __init__(
+        self,
+        project: Project,
+        *,
+        home: Path | None = None,
+        include_home: bool = True,
+        terms: TermList | None = None,
+    ) -> None:
+        self.project = project
+        self.home = home if home is not None else Path.home()
+        self.include_home = include_home
+        self.terms = terms
+        self.report = AuditReport(root=project.root, budget=project.config.budget)
+        self.report.terms_source = terms.source if terms else None
+        self._seen: set[Path] = set()
+        self._shared: set[str] | None = None
+        self._shared_all = False
+
+    # Discovery -----------------------------------------------------------------------------
+
+    def run(self, scan_all: bool = False) -> AuditReport:
+        root = self.project.root
+        has_claude_md = any((root / name).is_file() for name in registry.CLAUDE_FILES)
+        has_claude_md |= any(self._parent_claude_files())
+
+        for source in registry.PROJECT_SOURCES:
+            agents = source.agents
+            if source.pattern == "AGENTS.md" and not has_claude_md:
+                agents = (*agents, "claude")
+            for path in self._glob(root, source.pattern):
+                self._add(path, "project", agents, source.classify, note=source.note)
+
+        if self.include_home:
+            for path in self._parent_claude_files():
+                self._add(path, "parent", ("claude",), registry.always)
+            for source in registry.HOME_SOURCES:
+                base, pattern = self.home, source.pattern.removeprefix("~/")
+                for path in self._glob(base, pattern):
+                    self._add(path, "home", source.agents, source.classify)
+            self._add_memory()
+            self._add_skills(self.home / ".claude" / "skills", "home")
+            self._add_subagents(self.home / ".claude" / "agents", "home")
+
+        self._add_skills(root / ".claude" / "skills", "project")
+        self._add_subagents(root / ".claude" / "agents", "project")
+        self._read_mcp()
+        self.report.documents_on_desk = [
+            rel for rel in self.project.files() if Path(rel).suffix.lower() in READABLE_DOCUMENTS
+        ]
+        if scan_all:
+            self._scan_all()
+        return self.report
+
+    def _parent_claude_files(self) -> Iterable[Path]:
+        """CLAUDE.md and CLAUDE.local.md in every directory above the root (not ``/``)."""
+        for directory in self.project.root.parents:
+            if directory.parent == directory:
+                break
+            for name in ("CLAUDE.md", "CLAUDE.local.md"):
+                path = directory / name
+                if path.is_file():
+                    yield path
+
+    def _glob(self, base: Path, pattern: str) -> list[Path]:
+        if not any(ch in pattern for ch in "*?["):
+            path = base / pattern
+            return [path] if path.is_file() else []
+        spec = IgnoreSpec.from_lines(["/" + pattern])
+        fixed = pattern.split("*", 1)[0].rsplit("/", 1)[0]
+        start = base / fixed if fixed else base
+        if not start.is_dir():
+            return []
+        found: list[Path] = []
+        for dirpath, dirnames, filenames in os.walk(start):
+            dirnames[:] = sorted(d for d in dirnames if d not in (".git", "node_modules"))
+            for name in sorted(filenames):
+                path = Path(dirpath) / name
+                rel = os.path.relpath(path, base).replace(os.sep, "/")
+                if spec.match(rel):
+                    found.append(path)
+        return found
+
+    def _display(self, path: Path) -> str:
+        try:
+            return path.relative_to(self.project.root).as_posix()
+        except ValueError:
+            pass
+        try:
+            return "~/" + path.relative_to(self.home).as_posix()
+        except ValueError:
+            return path.as_posix()
+
+    def _add(
+        self,
+        path: Path,
+        scope: str,
+        agents: tuple[str, ...],
+        classify: registry.Classifier,
+        *,
+        imported_by: str | None = None,
+        note: str = "",
+        depth: int = 0,
+        text: str | None = None,
+        when: str | None = None,
+    ) -> LoadedFile | None:
+        resolved = path.resolve()
+        if resolved in self._seen:
+            return None
+        self._seen.add(resolved)
+        if text is None:
+            text, _reason = read_text(path, self.project.config.max_bytes)
+            if text is None:
+                return None
+        entry = LoadedFile(
+            path=path,
+            display=self._display(path),
+            scope=scope,
+            agents=agents,
+            when=when or classify(text),
+            tokens=estimate_tokens(text),
+            lines=text.count("\n") + (0 if text.endswith("\n") or not text else 1),
+            imported_by=imported_by,
+            note=note,
+        )
+        entry.findings = self._inspect(
+            text, path, claude_only=set(agents) == {"claude"}, shared=self._is_shared(path)
+        )
+        if self.terms:
+            entry.term_hits = sum(count_hits(text, self.terms).values())
+            if entry.term_hits:
+                entry.findings.append(
+                    Finding(
+                        0,
+                        "terms",
+                        f"{entry.term_hits} term-list hit(s) in an auto-loaded file",
+                        ERROR,
+                    )
+                )
+        self.report.files.append(entry)
+        importing = [a for a in agents if a in registry.IMPORT_DEPTH]
+        if importing and depth < max(registry.IMPORT_DEPTH[a] for a in importing):
+            self._follow_imports(entry, text, tuple(importing), depth)
+        return entry
+
+    def _is_shared(self, path: Path) -> bool:
+        """True for project files that Git would commit (personal data there gets published)."""
+        rel = self._relative_to_root(path.resolve())
+        if rel is None:
+            return False
+        if self._shared is None:
+            visible = git_files(self.project.root) if self.project.is_git else None
+            self._shared = set(visible) if visible is not None else set()
+            self._shared_all = visible is None
+        return self._shared_all or rel in self._shared
+
+    def _inspect(self, text: str, path: Path, *, claude_only: bool, shared: bool) -> list[Finding]:
+        findings = [*find_invisible(text), *find_secrets(text)]
+        if shared:
+            findings.extend(find_personal(text))
+        if path.suffix.lower() in (".md", ".mdc") and not claude_only:
+            comments = find_html_comments(text)
+            if comments:
+                findings.append(
+                    Finding(
+                        comments[0].line,
+                        "hidden-comment",
+                        f"{len(comments)} HTML comment(s): hidden when rendered, read by agents",
+                        INFO,
+                    )
+                )
+        return findings
+
+    def _follow_imports(
+        self, entry: LoadedFile, text: str, agents: tuple[str, ...], depth: int
+    ) -> None:
+        base = entry.path.parent
+        for line, raw in find_imports(text):
+            target = Path(raw).expanduser() if raw.startswith("~") else base / raw
+            try:
+                target = target.resolve()
+            except OSError:
+                continue
+            rel = self._relative_to_root(target)
+            if rel is not None and self.project.is_offdesk(rel):
+                entry.findings.append(
+                    Finding(line, "import", f"imports an off-desk path ({rel})", ERROR)
+                )
+                continue
+            if not target.is_file():
+                entry.findings.append(Finding(line, "import", "import target not found", WARNING))
+                continue
+            note = "" if rel is not None else "outside the project"
+            self._add(
+                target,
+                "import",
+                agents,
+                registry.always,
+                imported_by=entry.display,
+                when=entry.when,
+                note=note,
+                depth=depth + 1,
+            )
+
+    def _relative_to_root(self, path: Path) -> str | None:
+        try:
+            return path.relative_to(self.project.root.resolve()).as_posix()
+        except ValueError:
+            return None
+
+    def _add_memory(self) -> None:
+        name = claude_project_dir_name(self.project.root)
+        path = self.home / ".claude" / "projects" / name / "memory" / "MEMORY.md"
+        if not path.is_file():
+            return
+        text, _ = read_text(path, self.project.config.max_bytes)
+        if text is None:
+            return
+        head = "".join(text.splitlines(keepends=True)[:MEMORY_MAX_LINES])
+        head = head.encode("utf-8")[:MEMORY_MAX_BYTES].decode("utf-8", errors="ignore")
+        self._add(
+            path,
+            "memory",
+            ("claude",),
+            registry.always,
+            text=head,
+            note="auto memory index (first 200 lines or 25 KB)",
+        )
+
+    def _add_skills(self, directory: Path, scope: str) -> None:
+        if not directory.is_dir():
+            return
+        for skill in sorted(directory.glob("*/SKILL.md")):
+            text, _ = read_text(skill, self.project.config.max_bytes)
+            if text is None:
+                continue
+            meta, body = frontmatter.split(text)
+            listing = (
+                " ".join(
+                    frontmatter.as_text(meta.get(key))
+                    for key in ("name", "description", "when_to_use")
+                ).strip()
+                or skill.parent.name
+            )
+            self._add(
+                skill,
+                "skill",
+                ("claude",),
+                registry.always,
+                text=listing,
+                note=f"name and description load at start; body (~{estimate_tokens(body):,} "
+                "tokens) on use",
+            )
+
+    def _add_subagents(self, directory: Path, scope: str) -> None:
+        if not directory.is_dir():
+            return
+        for agent_file in sorted(directory.glob("*.md")):
+            text, _ = read_text(agent_file, self.project.config.max_bytes)
+            if text is None:
+                continue
+            meta, _ = frontmatter.split(text)
+            listing = " ".join(
+                frontmatter.as_text(meta.get(key)) for key in ("name", "description")
+            ).strip()
+            if not listing:
+                continue
+            self._add(
+                agent_file,
+                "subagent",
+                ("claude",),
+                registry.always,
+                text=listing,
+                note="description loads at start",
+            )
+
+    def _read_mcp(self) -> None:
+        for rel in (".mcp.json", ".cursor/mcp.json", ".vscode/mcp.json", ".gemini/settings.json"):
+            path = self.project.root / rel
+            if not path.is_file():
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            servers = data.get("mcpServers") or data.get("servers") or {}
+            if isinstance(servers, dict) and servers:
+                self.report.mcp_servers[rel] = sorted(servers)
+
+    def _scan_all(self) -> None:
+        loaded = {f.path.resolve() for f in self.report.files}
+        for rel in self.project.files():
+            path = self.project.root / rel
+            if path.resolve() in loaded:
+                continue
+            text, _ = read_text(path, self.project.config.max_bytes)
+            if text is None:
+                continue
+            self.report.scanned_all += 1
+            for finding in (*find_invisible(text), *find_secrets(text), *find_personal(text)):
+                self.report.project_findings.append((rel, finding))
+
+
+def audit(
+    project: Project,
+    *,
+    terms: TermList | None = None,
+    include_home: bool = True,
+    home: Path | None = None,
+    scan_all: bool = False,
+) -> AuditReport:
+    auditor = Auditor(project, home=home, include_home=include_home, terms=terms)
+    return auditor.run(scan_all=scan_all)
+
+
+SEVERITY_ORDER = {ERROR: 0, WARNING: 1, INFO: 2}
