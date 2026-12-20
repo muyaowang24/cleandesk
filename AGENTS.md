@@ -8,8 +8,8 @@ the method; this file stays short because it loads in every session.
 - **Vocabulary.** Never write field-specific terms (the vocabulary the method is about) into any file, commit
   message, chat or search query of this project. Describe them generically ("field vocabulary", "domain terms").
   Term lists for the scanner live only in a `restricted/` directory, read by scripts, never by the agent.
-- **Privacy.** The project is meant to become open source: no personal names, paths, project details or data from
-  the case it came from. Examples stay generic.
+- **Privacy.** The project is open source: no personal names, paths, project details or data from the case it
+  came from. Examples stay generic.
 - **Scope.** Reducing false positives on work that is genuinely outside the sensitive field; never disguising
   domain research or a code-word scheme. Keep the "Scope and non-goals" section of the README intact.
 - **Language.** Everything in this repository is in English: files, documents, commit messages, code and
