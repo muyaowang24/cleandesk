@@ -1,23 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
-  <rect width="1280" height="640" fill="#0f172a"/>
-  <g transform="translate(110 170) scale(2.3)">
-    <g transform="rotate(-6 52 46)">
-      <rect x="34" y="20" width="36" height="46" rx="3" fill="#0f172a" stroke="#e2e8f0" stroke-width="4"/>
-      <line x1="42" y1="32" x2="62" y2="32" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
-      <line x1="42" y1="42" x2="62" y2="42" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
-      <line x1="42" y1="52" x2="55" y2="52" stroke="#34d399" stroke-width="4" stroke-linecap="round"/>
+  <defs>
+    <radialGradient id="halo" cx=".22" cy=".5" r=".45">
+      <stop offset="0" stop-color="#FDE68A" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#FDE68A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E293B"/>
+      <stop offset="1" stop-color="#0B1120"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FDE68A" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#FDE68A" stop-opacity=".04"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#FDE68A" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#FDE68A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1280" height="640" fill="#0B1120"/>
+  <rect width="1280" height="640" fill="url(#halo)"/>
+  <!-- the logo, as in docs/assets/logo.svg -->
+  <svg x="110" y="150" width="340" height="340" viewBox="0 0 128 128">
+    <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+    <path d="M62.2 19 H65.8 L101 104 H27 Z" fill="url(#beam)"/>
+    <circle cx="64" cy="19" r="20" fill="url(#glow)"/>
+    <path d="M64 5.5 Q67.3 15.7 77.5 19 Q67.3 22.3 64 32.5 Q60.7 22.3 50.5 19 Q60.7 15.7 64 5.5Z" fill="#FDE68A"/>
+    <path d="M48 50 H72 L84 62 V99 Q84 103 80 103 H48 Q44 103 44 99 V54 Q44 50 48 50Z" fill="#F8FAFC"/>
+    <path d="M72 50 V60 Q72 62 74 62 H84Z" fill="#CBD5E1"/>
+    <g stroke="#14B8A6" stroke-width="5" stroke-linecap="round">
+      <line x1="53" y1="74" x2="75" y2="74"/>
+      <line x1="53" y1="83" x2="75" y2="83"/>
+      <line x1="53" y1="92" x2="66" y2="92"/>
     </g>
-    <rect x="12" y="70" width="104" height="9" rx="4.5" fill="#e2e8f0"/>
-    <rect x="18" y="79" width="7" height="31" rx="3" fill="#e2e8f0"/>
-    <rect x="70" y="79" width="40" height="31" rx="4" fill="#e2e8f0"/>
-    <path d="M84 93 v-4 a6 6 0 0 1 12 0 v4" fill="none" stroke="#059669" stroke-width="3.5"/>
-    <rect x="81" y="92" width="18" height="13" rx="3" fill="#059669"/>
-  </g>
-  <g font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif">
-    <text x="470" y="270" font-size="96" font-weight="800" fill="#f8fafc">cleandesk</text>
-    <text x="474" y="340" font-size="36" font-weight="600" fill="#34d399">Context hygiene for AI coding agents</text>
-    <text x="474" y="400" font-size="28" fill="#cbd5e1">Your agent should see what the task needs,</text>
-    <text x="474" y="440" font-size="28" fill="#cbd5e1">and nothing else.</text>
-    <text x="474" y="520" font-size="22" fill="#94a3b8">Claude Code · Codex · Cursor · Gemini CLI · Copilot · 20+ more</text>
+    <path d="M11 68 H22.5 L30 75.5 V94 Q30 98 26 98 H11 Q7 98 7 94 V72 Q7 68 11 68Z" fill="#3E4C63"/>
+    <path d="M22.5 68 V73.5 Q22.5 75.5 24.5 75.5 H30Z" fill="#2A374B"/>
+    <path d="M104.6 76 V71 A5.4 5.4 0 0 1 115.4 71 V76" fill="none" stroke="#5B6B82" stroke-width="3.4" stroke-linecap="round"/>
+    <rect x="100" y="75" width="20" height="16" rx="3.6" fill="#5B6B82"/>
+    <circle cx="110" cy="81.8" r="2" fill="#0F172A"/>
+  </svg>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="520" y="268" font-size="96" font-weight="800" fill="#F8FAFC">cleandesk</text>
+    <text x="524" y="338" font-size="36" font-weight="600" fill="#FDE68A">Context hygiene for AI coding agents</text>
+    <text x="524" y="398" font-size="28" fill="#CBD5E1">Your agent should see what the task needs,</text>
+    <text x="524" y="438" font-size="28" fill="#CBD5E1">and nothing else.</text>
+    <text x="524" y="518" font-size="22" fill="#94A3B8">Claude Code · Codex · Cursor · Gemini CLI · Copilot · 20+ more</text>
   </g>
 </svg>
