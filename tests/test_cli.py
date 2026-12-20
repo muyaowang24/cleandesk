@@ -159,3 +159,37 @@ def test_strip_removes_only_suspicious_characters(make_tree: MakeTree) -> None:
 def test_init_without_agents_says_so(make_tree: MakeTree) -> None:
     code, out = cli("init", "-C", str(make_tree({})), "--no-color")
     assert code == 0 and "no agents detected" in out
+
+
+def test_walk_without_git_honors_gitignore(make_tree: MakeTree) -> None:
+    from cleandesk.project import walk_files
+
+    root = make_tree(
+        {".gitignore": "build/\n*.log\n", "build/x.txt": "x", "a.log": "x", "b.md": "x"}
+    )
+    assert sorted(walk_files(root)) == [".gitignore", "b.md"]
+
+
+def test_broken_pyproject_is_not_fatal(make_tree: MakeTree) -> None:
+    root = make_tree({"pyproject.toml": "[project\nname = ", "AGENTS.md": "ok\n"})
+    assert cli("audit", "-C", str(root), "--project-only")[0] == 0
+
+
+def test_scan_dot_and_relative_paths_with_C(
+    make_tree: MakeTree, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = make_tree({"restricted/terms.txt": "hit\n", "src/a.md": "hit", "b.md": "hit"})
+    monkeypatch.chdir(root)
+    code, out = cli("scan", ".", "--no-color")
+    assert code == 1 and "2 files with hits" in out
+    monkeypatch.chdir(root.parent)
+    code, out = cli("scan", "-C", str(root), "src", "--no-color")
+    assert code == 1 and "src/a.md" in out and "b.md" not in out
+    assert cli("scan", "-C", str(root), "missing.md")[0] == 2
+
+
+def test_file_names_with_terms_are_masked(make_tree: MakeTree) -> None:
+    root = make_tree({"restricted/terms.txt": "codeword\n", "notes/codeword-summary.md": "x"})
+    for args in (("scan", "--no-color"), ("scan", "--json"), ("check", "--no-color")):
+        code, out = cli(*args, "-C", str(root))
+        assert code == 1 and "codeword" not in out and "[L1]-summary.md" in out

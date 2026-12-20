@@ -56,13 +56,41 @@ def test_update_claude_settings_merges_and_is_idempotent() -> None:
 
 def test_stale_and_moved_rules_are_removed_but_user_rules_kept() -> None:
     first = update_claude_settings('{"permissions": {"ask": ["Read(mine)"]}}', RESTRICTED_ASK)
-    previous = RESTRICTED_ASK["ask"]
+    previous = {"ask": RESTRICTED_ASK["ask"], "deny": []}
     moved = {"ask": [], "deny": ["Read(restricted/**)", "Edit(restricted/**)"]}
     data = json.loads(update_claude_settings(first, moved, previous))
     assert data["permissions"]["ask"] == ["Read(mine)"]
     assert data["permissions"]["deny"] == moved["deny"]
     gone = json.loads(update_claude_settings(first, {"ask": [], "deny": []}, previous))
     assert gone["permissions"]["ask"] == ["Read(mine)"]
+
+
+def test_rules_the_user_wrote_are_never_removed(make_tree: MakeTree) -> None:
+    user = {"permissions": {"deny": ["Read(restricted/**)", "Read(*.pem)"]}}
+    root = make_tree(
+        {".agentignore": "restricted/\n*.pem\n", ".claude/settings.json": json.dumps(user)}
+    )
+    for _ in range(2):
+        apply_sync(load(root), plan_sync(load(root), ["claude"]))
+    deny = json.loads((root / ".claude/settings.json").read_text())["permissions"]["deny"]
+    assert "Read(restricted/**)" in deny and "Read(*.pem)" in deny
+    (root / ".agentignore").write_text("restricted/\n", encoding="utf-8")
+    apply_sync(load(root), plan_sync(load(root), ["claude"]))
+    deny = json.loads((root / ".claude/settings.json").read_text())["permissions"]["deny"]
+    assert deny == ["Read(restricted/**)", "Read(*.pem)"]
+
+
+def test_damaged_markers_and_line_endings(make_tree: MakeTree) -> None:
+    damaged = f"{BEGIN}\nrestricted/\nmy-own/\n"
+    with pytest.raises(SyncError, match="damaged"):
+        update_ignore_file(damaged, ["restricted/"], ".cursorignore")
+    crlf = update_ignore_file("build/\r\n", ["restricted/"])
+    assert crlf == f"build/\r\n\r\n{BEGIN}\r\nrestricted/\r\n{END}\r\n"
+    root = make_tree({".agentignore": "\ufeffrestricted/\n", ".cursorignore": "build/\r\n"})
+    apply_sync(load(root), plan_sync(load(root), ["cursor"]))
+    data = (root / ".cursorignore").read_bytes()
+    assert data.startswith(b"build/\r\n") and b"\xef\xbb\xbf" not in data
+    assert plan_sync(load(root), ["cursor"]).pending == []
 
 
 def test_update_claude_settings_rejects_bad_json() -> None:

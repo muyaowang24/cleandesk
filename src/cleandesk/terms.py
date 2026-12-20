@@ -13,6 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from cleandesk.detect import LineIndex
 from cleandesk.project import Project, read_text
 
 ENV_TERMS = "CLEANDESK_TERMS"  # the list itself, one term per line (for CI secrets)
@@ -56,8 +57,9 @@ def parse_terms(
         try:
             regex = re.compile(re.escape(line) if fixed else line, flags)
         except re.error as exc:
+            where = f" at position {exc.pos}" if exc.pos is not None else ""
             raise TermListError(
-                f"{source} line {lineno}: invalid regular expression ({exc.msg})"
+                f"{source} line {lineno}: invalid regular expression{where}"
             ) from None
         if regex.search(""):
             raise TermListError(f"{source} line {lineno}: pattern matches the empty string")
@@ -92,7 +94,7 @@ def resolve_terms_source(project: Project, explicit: str | None) -> tuple[str, s
 
 def _read_list(path: Path, label: str) -> tuple[str, str]:
     try:
-        return path.read_text(encoding="utf-8"), label
+        return path.read_text(encoding="utf-8-sig", errors="replace"), label
     except OSError as exc:
         raise TermListError(f"cannot read term list {label}: {exc.strerror}") from None
 
@@ -117,12 +119,20 @@ def count_hits(text: str, terms: TermList) -> dict[int, int]:
     return counts
 
 
+def mask_terms(text: str, terms: TermList) -> str:
+    """Replace every match in ``text`` (for example a file name) with its term label ``[L3]``."""
+    for term in terms.terms:
+        text = term.regex.sub(f"[L{term.line}]", text)
+    return text
+
+
 def hit_lines(text: str, terms: TermList) -> list[int]:
     """Line numbers (1-based) of ``text`` that contain at least one match."""
+    index = LineIndex(text)
     found: set[int] = set()
     for term in terms.terms:
         for match in term.regex.finditer(text):
-            found.add(text.count("\n", 0, match.start()) + 1)
+            found.add(index.line(match.start()))
     return sorted(found)
 
 

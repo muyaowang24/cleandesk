@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
+import traceback
 from pathlib import Path
 from typing import TextIO
 
@@ -15,7 +17,7 @@ from cleandesk.project import AGENTIGNORE, ConfigError, Project
 from cleandesk.report import Style, audit_json, dump_json, print_audit, print_scan, scan_json
 from cleandesk.scaffold import ScaffoldError, apply_init, plan_init
 from cleandesk.sync import SyncError, apply_sync, plan_sync
-from cleandesk.terms import TermListError, load_terms, scan
+from cleandesk.terms import TermListError, load_terms, mask_terms, scan
 
 EXIT_OK, EXIT_FINDINGS, EXIT_ERROR = 0, 1, 2
 
@@ -57,7 +59,7 @@ def cmd_scan(args: argparse.Namespace, out: TextIO) -> int:
             "$CLEANDESK_TERMS_FILE, or create restricted/terms.txt (`cleandesk init`)"
         )
     if args.paths:
-        files = _expand(project, args.paths)
+        files = _expand(project, args.paths, Path(args.directory))
     else:
         files = project.files(include_ignored=args.all_files)
     result = scan(project, terms, files, with_lines=args.lines)
@@ -76,19 +78,23 @@ def cmd_scan(args: argparse.Namespace, out: TextIO) -> int:
     return EXIT_FINDINGS if result.hits else EXIT_OK
 
 
-def _expand(project: Project, paths: list[str]) -> list[str]:
-    """Turn command-line paths into on-desk files relative to the root."""
+def _expand(project: Project, paths: list[str], base: Path) -> list[str]:
+    """Turn command-line paths (relative to ``base``, the -C directory) into working files."""
     out: list[str] = []
-    on_desk = set(project.files())
+    working = set(project.files())
     for raw in paths:
         path = Path(raw)
         if not path.is_absolute():
-            path = Path.cwd() / path
-        rel = project.rel(path)
+            path = base / path
+        if not path.exists():
+            raise ConfigError(f"no such file or directory: {raw}")
+        rel = project.rel(path.resolve())
+        if rel.startswith(".."):
+            raise ConfigError(f"outside the project: {raw}")
         if path.is_dir():
-            prefix = "" if rel == "" else rel + "/"
-            out.extend(f for f in sorted(on_desk) if f.startswith(prefix))
-        elif path.is_file() and not project.is_offdesk(rel):
+            prefix = f"{rel}/" if rel else ""
+            out.extend(f for f in sorted(working) if f.startswith(prefix))
+        elif rel in working:
             out.append(rel)
     return sorted(dict.fromkeys(out))
 
@@ -98,7 +104,7 @@ def cmd_check(args: argparse.Namespace, out: TextIO) -> int:
     s = Style(out, _color(args))
     failed = False
     lines: list[str] = []
-    files = _expand(project, args.files) if args.files else None
+    files = _expand(project, args.files, Path(args.directory)) if args.files else None
 
     if not args.no_terms:
         terms = load_terms(project, args.terms)
@@ -110,7 +116,7 @@ def cmd_check(args: argparse.Namespace, out: TextIO) -> int:
                 failed = True
                 lines.append(
                     s.red(f"terms   {result.total} hit(s) in {len(result.hits)} file(s): ")
-                    + ", ".join(h.path for h in result.hits[:10])
+                    + ", ".join(mask_terms(h.path, terms) for h in result.hits[:10])
                     + (" ..." if len(result.hits) > 10 else "")
                 )
             else:
@@ -415,7 +421,17 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _tolerate_encoding_errors() -> None:
+    """Never crash on a terminal or pipe that cannot show a file name (for example cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(ValueError, OSError):
+                reconfigure(errors="replace")
+
+
 def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
+    _tolerate_encoding_errors()
     out = out or sys.stdout
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -431,3 +447,7 @@ def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
         return EXIT_ERROR
     except KeyboardInterrupt:
         return 130
+    except Exception:  # exit 1 means "findings", so a crash must not look like one
+        traceback.print_exc()
+        print("cleandesk: internal error; please report it", file=sys.stderr)
+        return EXIT_ERROR

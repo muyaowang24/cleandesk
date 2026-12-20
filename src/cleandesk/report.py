@@ -10,7 +10,7 @@ from typing import Any, TextIO
 from cleandesk import registry
 from cleandesk.audit import SEVERITY_ORDER, AuditReport, LoadedFile
 from cleandesk.detect import ERROR, INFO, WARNING, Finding
-from cleandesk.terms import ScanResult
+from cleandesk.terms import ScanResult, mask_terms
 
 SYMBOLS = {ERROR: "✖", WARNING: "⚠", INFO: "ℹ"}
 ASCII_SYMBOLS = {ERROR: "x", WARNING: "!", INFO: "i"}
@@ -242,11 +242,13 @@ def print_scan(
         for line, (hits, files) in result.by_term().items():
             w(f"  term L{line:<5} {_plural(hits, 'hit'):>10} in {_plural(files, 'file')}\n")
         return
-    width = min(max(len(h.path) for h in result.hits), 70)
+    shown = {h.path: mask_terms(h.path, result.terms) for h in result.hits}
+    width = min(max(len(p) for p in shown.values()), 70)
     for h in result.hits:
         name_note = f"  {s.dim('(in file name)')}" if h.name and not h.content else ""
         name_note = name_note or (f"  {s.dim('(also in file name)')}" if h.name else "")
-        path = h.path if len(h.path) <= width else "…" + h.path[-(width - 1) :]
+        label = shown[h.path]
+        path = label if len(label) <= width else "…" + label[-(width - 1) :]
         w(f"  {path:<{width}}  {h.total:>5}{name_note}\n")
         if show_lines and h.lines:
             w(s.dim(f"  {'':<{width}}  lines {', '.join(map(str, h.lines))}\n"))
@@ -261,7 +263,7 @@ def scan_json(result: ScanResult) -> dict[str, Any]:
         "skipped": result.skipped,
         "files": [
             {
-                "path": h.path,
+                "path": mask_terms(h.path, result.terms),
                 "hits": h.total,
                 "content": {f"L{k}": v for k, v in h.content.items()},
                 "name": {f"L{k}": v for k, v in h.name.items()},

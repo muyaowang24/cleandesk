@@ -218,3 +218,35 @@ def test_home_first_match_falls_back_to_claude_md(make_tree: MakeTree, home: Pat
     write_tree(home, {".config/opencode/AGENTS.md": "own\n"})
     files = by_display(audit(load(root), home=home))
     assert "opencode" not in files["~/.claude/CLAUDE.md"].agents
+
+
+def test_unreadable_and_oversized_files_stay_visible(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree(
+        {"CLAUDE.md": "@data/big.md\n@data/raw.md\n", "data/raw.md": b"\x00\x01binary"}
+    )
+    (root / "data/big.md").write_text("x" * 2_100_000, encoding="utf-8")
+    report = audit(load(root), home=home)
+    files = by_display(report)
+    assert files["data/big.md"].tokens == 525_000
+    assert [f.kind for f in files["data/big.md"].findings] == ["unreadable"]
+    assert [f.kind for f in files["data/raw.md"].findings] == ["unreadable"]
+    assert report.always_tokens()["claude"] > 525_000
+
+
+def test_symlink_loops_and_unknown_users_do_not_crash(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"CLAUDE.md": "@notes/self.md\n@~nosuchuser12345/x.md\n"})
+    (root / "notes").mkdir()
+    (root / "notes/self.md").symlink_to(root / "notes/self.md")
+    (root / ".claude/rules").mkdir(parents=True)
+    (root / ".claude/rules/loop.md").symlink_to(root / ".claude/rules/loop.md")
+    (root / ".mcp.json").write_text("[]", encoding="utf-8")
+    report = audit(load(root), home=home, scan_all=True)
+    kinds = [f.kind for f in by_display(report)["CLAUDE.md"].findings]
+    assert kinds.count("import") == 2
+
+
+def test_symlinked_rule_folders_are_followed(make_tree: MakeTree, home: Path) -> None:
+    root = make_tree({"shared-rules/style.md": "Style.\n"})
+    (root / ".claude/rules").mkdir(parents=True)
+    (root / ".claude/rules/shared").symlink_to(root / "shared-rules", target_is_directory=True)
+    assert ".claude/rules/shared/style.md" in by_display(audit(load(root), home=home))

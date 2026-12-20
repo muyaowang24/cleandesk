@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
-from cleandesk.project import AGENTIGNORE, Project
+from cleandesk.audit import find_imports
+from cleandesk.project import AGENTIGNORE, Project, refuse_home
 from cleandesk.sync import Change
 
 RULES_HEADING = "## Restricted material"
@@ -54,9 +55,14 @@ def _append_section(existing: str | None, section: str) -> str:
 
 
 def instruction_targets(project: Project, explicit: list[str]) -> list[str]:
+    """CLAUDE.md and/or AGENTS.md; only AGENTS.md when CLAUDE.md already imports it."""
     if explicit:
         return explicit
     found = [n for n in ("CLAUDE.md", "AGENTS.md") if (project.root / n).is_file()]
+    if "CLAUDE.md" in found and "AGENTS.md" in found:
+        claude = (project.root / "CLAUDE.md").read_text(encoding="utf-8-sig", errors="replace")
+        if any(imp.lstrip("./") == "AGENTS.md" for _, imp in find_imports(claude)):
+            found.remove("CLAUDE.md")
     return found or ["AGENTS.md"]
 
 
@@ -65,15 +71,16 @@ def plan_init(
 ) -> InitPlan:
     if not _DIR_RE.match(directory) or directory in (".", ".."):
         raise ScaffoldError("the restricted directory must be a plain directory name")
+    refuse_home(project.root)
     plan = InitPlan()
     root = project.root
 
     agentignore = root / AGENTIGNORE
     if agentignore.exists():
-        text = agentignore.read_text(encoding="utf-8")
+        text = agentignore.read_text(encoding="utf-8-sig", errors="replace")
         if not any(line.strip().strip("/") == directory for line in text.splitlines()):
             plan.changes.append(
-                Change(AGENTIGNORE, "init", text, _append_section(text, f"{directory}/\n"))
+                Change(AGENTIGNORE, "init", text, _append_section(text, f"/{directory}/\n"))
             )
         else:
             plan.notes.append(f"kept existing {AGENTIGNORE}")
