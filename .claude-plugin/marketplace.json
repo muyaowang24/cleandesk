@@ -8,7 +8,7 @@
     {
       "name": "cleandesk",
       "source": "./plugins/cleandesk",
-      "description": "Skills to audit what Claude Code loads, move what tasks do not need into a restricted area, and read it only with permission."
+      "description": "Fewer false safety flags and wasted tokens: skills to audit what Claude Code loads and keep what tasks do not need off the desk."
     },
     {
       "name": "cleandesk-guard",

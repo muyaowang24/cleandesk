@@ -1,7 +1,13 @@
 # cleandesk plugin for Claude Code
 
-Skills for context hygiene: see what Claude Code loads into every session, keep what a task does not need off
-the desk, and read restricted material only with permission. Install it from this repository's marketplace:
+Skills for context hygiene. Safety checks review everything Claude reads, not just your messages, so a file
+that a task never needed can get legitimate work flagged, or moved to an earlier model
+([why](https://github.com/muyaowang24/cleandesk/blob/main/docs/false-positives.md)), and it costs tokens on every
+request. These skills show what Claude Code loads into every session, keep what a task does not need off the
+desk, and read restricted material only with permission. Nothing is renamed, encoded or hidden: what a task
+needs stays in the context and is checked as before.
+
+Install it from this repository's marketplace:
 
 ```
 /plugin marketplace add muyaowang24/cleandesk
