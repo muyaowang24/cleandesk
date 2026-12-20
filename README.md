@@ -25,20 +25,29 @@ history. Everything they read stays in the context, where it
 - **costs tokens** on every request, whether or not the task uses it;
 - **competes for attention**: irrelevant context makes answers worse;
 - **can leak or mislead**: secrets, personal data and invisible instructions travel along;
-- **is judged as a whole by safety checks**, so a methodological task can be paused over material it never
-  needed.
+- **is judged as a whole by safety checks**, so a methodological task can be blocked over material it never
+  needed ([within limits](#scope-and-non-goals)).
 
 **cleandesk shows you what your agent loads and helps you keep everything else off its desk.** It is a
-method (three tiers, seven rules) and a small toolkit with no dependencies that applies the method to more
-than 20 agents.
+method (three tiers, seven rules) and a small toolkit with no dependencies that applies the method to 28
+agents, backed by a [sourced reference](docs/agents.md) of what each one loads and how it keeps files out.
 
 <p align="center">
   <img src="docs/assets/audit.svg" width="900" alt="Output of cleandesk audit on a demo project: nine files load at session start, about 4,000 tokens for Claude Code including a CLAUDE.md in a parent folder; findings: an invisible character, a term-list hit, a possible GitHub token and a home-directory path">
 </p>
 
+In this demo, one `@import` of an architecture document is 2,754 of the 4,007 tokens Claude Code loads
+before the first message. A one-line pointer instead ("see `docs/architecture.md`") brings that to 1,253.
+In well-known open-source repositories, instruction files alone add 4,000 to 9,000 tokens to every session
+([measured](docs/evidence.md#what-well-known-repositories-load)).
+
+**Who needs what.** Most projects only need `cleandesk audit` and `cleandesk check`: a short, clean set of
+instruction files. The restricted area and the term list are for projects that keep material tasks rarely
+need: original documents, raw data, client files, full citations.
+
 ## Quickstart
 
-Audit any project without installing anything (needs [uv](https://docs.astral.sh/uv/)):
+Audit any project without installing cleandesk (needs [uv](https://docs.astral.sh/uv/)):
 
 ```bash
 uvx --from git+https://github.com/muyaowang24/cleandesk cleandesk audit
@@ -54,7 +63,7 @@ Then, in a project:
 
 ```bash
 cleandesk audit    # what every agent loads at session start, and what does not belong
-cleandesk init     # .agentignore, a restricted/ area, access rules and agent settings
+cleandesk init     # .agentignore, a restricted/ area, access rules, settings for detected agents
 cleandesk check    # one gate for CI and pre-commit
 ```
 
@@ -66,7 +75,7 @@ cleandesk check    # one gate for CI and pre-commit
 ```
 
 Then run `/cleandesk:audit`. The plugin also asks you before Claude reads anything listed in
-`.agentignore`, and stops recursive searches that would sweep through it.
+`.agentignore`, and stops content searches (Grep, `grep -r`, `rg`, `git grep`) that would sweep through it.
 
 ### In CI and pre-commit
 
@@ -88,6 +97,9 @@ repos:
     terms: ${{ secrets.CLEANDESK_TERMS }}   # optional: the term list, kept out of the repository
 ```
 
+Secrets are not passed to workflows triggered from forks, so on pull requests from forks the term check is
+skipped; the other checks still run.
+
 ### Or let your agent do it
 
 Paste this into Claude Code, Codex or any agent that can run commands:
@@ -100,11 +112,11 @@ Paste this into Claude Code, Codex or any agent that can run commands:
 
 | | What goes wrong | Evidence |
 |---|---|---|
-| **Focus** | Irrelevant material makes answers worse, and length alone costs accuracy. | One irrelevant sentence lowered accuracy from 95.0 to 72.4 on a math benchmark (Shi et al., 2023). Accuracy fell by 14 to 85% as inputs grew, even with perfect retrieval (Du et al., 2025). |
-| **Cost** | Always-loaded files are paid for on every request. | Repository context files raised coding-agent cost by more than 20% without a general gain in task success (Gloaguen et al., 2026). In well-known open-source repositories, instruction files alone add 4,000 to 9,000 tokens to every session ([measured](docs/evidence.md#what-well-known-repositories-load)). |
-| **Security** | Auto-loaded files are an attack surface. | Invisible Unicode in rules files steered Copilot and Cursor (Pillar Security, 2025). Malware ran local AI command-line tools to inventory secret files; 2,349 credentials leaked from 1,079 machines (the s1ngularity attack, 2025). |
-| **Privacy** | Secrets and personal data ride along with every request. | Commits co-authored by an AI coding agent leaked secrets at about twice the baseline rate (GitGuardian, 2026; correlational). |
-| **False positives** | Safety checks read everything the model reads, so a block can come from content you did not type. | The Claude Code issue tracker holds more than 1,700 reports of blocked sessions; maintainers point to project context such as `CLAUDE.md` and repository contents. |
+| **Focus** | Irrelevant material makes answers worse, and length alone costs accuracy. | One irrelevant sentence lowered accuracy from 95.0 to 72.4 on a math benchmark (Shi et al., 2023). Accuracy fell by between 14% and 85% as inputs grew, even with perfect retrieval (Du et al., 2025). |
+| **Cost** | Always-loaded files are paid for on every request, and agents act on every line. | Repository context files raised coding-agent cost by more than 20% without a general gain in task success (Gloaguen et al., 2026). |
+| **Security** | Auto-loaded files are an attack surface, and an agent that can read everything can be turned into a search engine for secrets. | Invisible Unicode in rules files steered Copilot and Cursor (Pillar Security, 2025). Malware ran locally installed AI command-line tools to inventory secret files on developers' machines (the s1ngularity attack, 2025). |
+| **Privacy** | Secrets and personal data ride along with every request. | Claude Code-assisted commits leaked secrets at 3.2%, against a 1.5% baseline (GitGuardian, 2026; correlational). |
+| **False positives** | Safety checks read everything the model reads, so a block can come from content you did not type. | The Claude Code tracker holds more than 1,700 issues that quote a usage-policy refusal or a safeguard notice; maintainers point to project context such as `CLAUDE.md` and repository contents. The link to irrelevant context is an inference, not a controlled measurement. |
 
 Sources, numbers and caveats: [docs/evidence.md](docs/evidence.md).
 
@@ -117,13 +129,14 @@ Sources, numbers and caveats: [docs/evidence.md](docs/evidence.md).
   from a human reviewer.
 - **Likely secrets**, reported by kind and line, never printed.
 - **Personal paths and e-mail addresses** in files that Git would publish.
-- **Imports that pull off-desk material** into every session.
+- **Imports that pull off-desk material** (paths listed in `.agentignore`) into every session.
 - **Hits from your own term list** (client names, code names, vocabulary your methods do not use), as
   counts only.
 - **What else is on the desk**: MCP servers, and PDFs or images the agent can open.
 
-It exits with code 1 on errors. Use `--json` for tools, `--budget 4000` to cap the tokens loaded per
-session, `--all` to check every file before you publish a repository.
+It exits with code 1 on errors. Use `--json` for tools, `--budget 4000` to fail when more than 4,000 tokens
+load at session start, and `--all` to check every file Git would publish before you make a repository public.
+`cleandesk strip` removes invisible characters without printing them.
 
 ## The method
 
@@ -142,6 +155,10 @@ belongs to.
 | **On the desk**: always loaded | instruction files and their imports, memory index, skill descriptions, MCP tool definitions | small and clean; reviewed like code |
 | **In the drawers**: working files | code and comments, notes, manuscript body, result tables, script output | read when a task needs them; cite by authors and year; neutral, accurate identifiers |
 | **In the locked cabinet**: restricted area | original documents, raw data, full citations, source addresses, the term list | read only with explicit permission in the current session |
+
+**Off-desk paths** are the ones listed in `.agentignore`: the restricted area, secret files and anything
+else agents should not read without your permission. cleandesk leaves them out of its scans and writes
+them into each agent's own settings.
 
 ### Seven rules
 
@@ -164,11 +181,12 @@ The full guide covers diagnosis, the restricted area, working practice and migra
 | Command | What it does |
 |---|---|
 | `cleandesk audit` | Lists what agents load automatically, estimates tokens and flags what does not belong. |
-| `cleandesk init` | Creates `.agentignore`, a `restricted/` area (README, `sources.md`, `terms.txt`), Git ignore entries and a "Restricted material" section in `CLAUDE.md` or `AGENTS.md`, then runs `sync`. |
-| `cleandesk sync` | Writes `.agentignore` into each agent's own mechanism: Claude Code permission rules, `.cursorignore`, `.geminiignore`, `.aiignore` and more. `--check` for CI, `--dry-run` to preview. |
+| `cleandesk init` | Creates `.agentignore`, a `restricted/` area (README, `sources.md`, `terms.txt`, `docs/`, `data/`), Git ignore entries and a "Restricted material" section in `CLAUDE.md` and/or `AGENTS.md` (creating `AGENTS.md` if neither exists), then runs `sync` for the agents it detects. |
+| `cleandesk sync` | Writes `.agentignore` into each agent's own mechanism: Claude Code permission rules (secret files always denied), `.cursorignore`, `.geminiignore`, `.aiignore` and more. `--check` for CI, `--dry-run` to preview. |
 | `cleandesk scan` | Counts term-list hits in file contents and names. Never prints a term or a match: terms are named by line number (`term L3`). |
 | `cleandesk check` | Fails on term hits, errors in auto-loaded files, or stale ignore files. Built for pre-commit and CI. |
-| `cleandesk guard` | Claude Code PreToolUse hook: asks before off-desk paths are read, and stops recursive searches that would include them. |
+| `cleandesk strip` | Removes the invisible characters `audit` reports, printing only counts. |
+| `cleandesk guard` | Claude Code PreToolUse hook: asks before off-desk paths are read, and stops content searches that would include them. |
 | `cleandesk agents` | Lists the supported agents and the files each one loads. |
 
 Options and exit codes: [docs/cli.md](docs/cli.md).
@@ -177,22 +195,27 @@ Options and exit codes: [docs/cli.md](docs/cli.md).
 
 | Agent | Loads automatically (project) | `cleandesk sync` writes |
 |---|---|---|
-| Claude Code | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/`, `CLAUDE.md` in parent folders, `@` imports, memory index, skill and subagent descriptions | `ask` (or `deny`) rules in `.claude/settings.json` |
-| OpenAI Codex | `AGENTS.md` from the repository root down, `AGENTS.override.md`, `~/.codex/AGENTS.md` | a note: Codex has no ignore file (use a permission profile) |
+| Claude Code | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/`, `CLAUDE.md` in parent folders, `@` imports, memory index, skill and subagent descriptions; `AGENTS.md` when there is no `CLAUDE.md` | `ask` (or `deny`) rules in `.claude/settings.json` |
+| OpenAI Codex | `AGENTS.override.md` or else `AGENTS.md`, from the repository root down, and in `~/.codex/` | a note: Codex has no ignore file (use a permission profile) |
 | Gemini CLI, Gemini Code Assist | `GEMINI.md` with `@` imports, `~/.gemini/GEMINI.md` | `.geminiignore`, `.aiexclude` |
 | GitHub Copilot | `.github/copilot-instructions.md`, `.github/instructions/`, `AGENTS.md`; `CLAUDE.md` and `GEMINI.md` in the CLI and cloud agent | the paths for its content-exclusion setting |
 | Cursor | `.cursor/rules/` (always-apply rules), `AGENTS.md`, `CLAUDE.md` | `.cursorignore` |
 | Windsurf (Devin Desktop) | `AGENTS.md`, `.devin/rules/`, `.windsurf/rules/`, `CLAUDE.md` | `.devinignore` (and a legacy `.codeiumignore`) |
 | JetBrains AI Assistant, Junie | `.aiassistant/rules/`, `.junie/`, `AGENTS.md` | `.aiignore` |
 | Cline, Roo Code, Kilo Code | `.clinerules`, `.roo/rules/`, `.kilocode/rules/`, `AGENTS.md` | `.clineignore`, `.rooignore`, `.kilocodeignore` |
-| Aider, Continue, Augment, Kiro, Crush, Warp | conventions files, `.continue/rules/`, `.augment/rules/`, `.kiro/steering/`, `CRUSH.md`, `WARP.md`, `AGENTS.md` | `.aiderignore`, `.continueignore`, `.augmentignore`, `.kiroignore`, `.crushignore`, `.warpindexingignore` |
+| Aider | nothing until you name files with `--read` | `.aiderignore` |
+| Continue, Augment, Kiro, Crush, Warp | `.continue/rules/`, `.augment/rules/`, `.kiro/steering/`, `CRUSH.md`, `WARP.md`, `AGENTS.md` | `.continueignore`, `.augmentignore`, `.kiroignore`, `.crushignore`, `.warpindexingignore` |
 | Qwen Code | `QWEN.md`, `AGENTS.md`, `.qwen/rules/` | nothing needed: it reads `.agentignore` itself |
-| Zed, OpenCode, Amp, Goose, Amazon Q, Factory Droid, Antigravity, OpenHands, Trae | their rules files, `AGENTS.md` or the first of several fallbacks | a note on each agent's own setting |
+| Zed, OpenCode, Amp, Goose, Amazon Q, Factory Droid, Antigravity, OpenHands, Trae, Tabnine | their rules files, `AGENTS.md` or the first of several fallbacks | a note on each agent's own setting |
 
 What each agent loads, how its exclusion works and where it falls short, with sources:
 [docs/agents.md](docs/agents.md).
 
 ## Scope and non-goals
+
+The project started from one specific problem: methodological work (statistics, machine learning,
+computing) whose data example comes from a sensitive-adjacent field, blocked by safety checks over material
+the work did not use. For that use, and for everything else here, these limits hold:
 
 - This is for reducing **false positives** on work that is genuinely outside the sensitive field. If the work
   itself is research in that field, this method is not appropriate: use the provider's normal paths.
@@ -220,8 +243,10 @@ generate.
 
 Version 0.1. The method was written from one case: a statistics project whose data example comes from a
 sensitive-adjacent field. A prompt that had paused sessions reliably (the session read a manuscript and its
-bibliography) ran without a pause after the migration. That is one project, one prompt and one model
-version, so it is anecdotal. The other benefits rest on the published evidence in
+bibliography) ran without a pause after the migration. That was appropriate because the work was
+methodological, the material it left out was not needed for the task, and the originals stayed available.
+It is one project, one prompt and one model version, so it is anecdotal. This repository uses its own
+method: its agents load about 1,000 tokens at session start. The other benefits rest on the published evidence in
 [docs/evidence.md](docs/evidence.md). Reports of what works and what does not are welcome.
 
 ## Documentation

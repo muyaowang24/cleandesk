@@ -31,8 +31,9 @@ than the statistics.
 **What helped.** A restricted area with the originals, `sources.md` and the bibliography, included into the
 manuscript by `\input` so the compiled output stayed the same; notes citing by authors and year; columns named
 for their statistical role; instruction files written in the vocabulary of statistics; a boundary commit. A
-prompt that had paused sessions reliably then ran without a pause. That is one project, one prompt and one model
-version. See [false positives](false-positives.md).
+prompt that had paused sessions reliably then ran without a pause. That was appropriate because the work was
+methodological, nothing the task used was left out, and the originals stayed available. It is one project, one
+prompt and one model version. See [false positives](false-positives.md).
 
 ## 2. A forgotten file in a parent folder
 
@@ -63,7 +64,8 @@ in the repository history.
 
 **What to do.** `cleandesk audit` reports "possible GitHub token" with a line number and never prints the value.
 Remove it, rotate the token, keep secrets in the environment or a secret manager, and list secret files in
-`.agentignore` so that `cleandesk sync` keeps agents away from them.
+`.agentignore`: `cleandesk sync` denies them in Claude Code and adds them to the other agents' ignore files,
+whose coverage varies (see the [agent reference](agents.md)).
 
 ## 5. A rules file copied from the internet
 
@@ -74,8 +76,8 @@ Unicode tag characters that spell out instructions a reviewer cannot see but the
 ([evidence](evidence.md#auto-loaded-files-are-an-attack-surface)).
 
 **What to do.** `cleandesk audit` flags invisible characters by code point and line, without decoding hidden
-text into your session. Delete them, review rule files like code, and run `cleandesk check` in CI so they cannot
-come back unnoticed.
+text into your session, and `cleandesk strip` removes them, printing only counts. Review rule files like code,
+and run `cleandesk check` in CI so they cannot come back unnoticed.
 
 ## 6. Client work under a non-disclosure agreement
 

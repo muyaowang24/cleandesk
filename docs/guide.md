@@ -48,14 +48,15 @@ Start with what loads without being asked, because one bad line there affects ev
 **On the desk.** Keep only what an agent cannot work out from the repository and needs on most tasks:
 commands to build and test, conventions that are not visible in the code, decisions that are not written
 down anywhere else. Provider guidance converges here: Anthropic's documentation suggests keeping
-`CLAUDE.md` under about 200 lines, and OpenAI replaced a large `AGENTS.md` with a short map that points to
-documentation (see [evidence](evidence.md#provider-and-practitioner-guidance)). Replace `@imports` of long
+`CLAUDE.md` under about 200 lines ([agent reference](agents.md#claude-code)), and OpenAI replaced a large
+`AGENTS.md` with a short map that points to documentation
+(see [evidence](evidence.md#provider-and-practitioner-guidance)). Replace `@imports` of long
 documents with one-line pointers the agent can follow when a task needs them. Move task-specific
 instructions into skills or path-scoped rules, which load only when relevant.
 
 **In the drawers.** Working files are what tasks read. They should say what the task needs in the
 vocabulary of the discipline the work belongs to, cite sources by authors and year, and use identifiers that
-describe the role a value plays (`ref_code`, `alt_code`, `ref_share`, `n_obs`), not where the data came
+describe the role a value plays (`group_code`, `level_code`, `share_of_total`, `n_obs`), not where the data came
 from.
 
 **In the locked cabinet.** Everything with detail the method does not use, kept intact and available.
@@ -121,14 +122,17 @@ not read without permission.
 
 An instruction file asks; a setting enforces. Use both.
 
-- **`.agentignore`** lists everything that is off the desk, in gitignore syntax. It is the single source.
+- **`.agentignore`** lists every off-desk path, in gitignore syntax. It is the single source.
 - **`cleandesk sync`** writes it into each agent's own mechanism: Claude Code permission rules (`ask` by
-  default, so you decide per session; `--claude-mode deny` to block), `.cursorignore`, `.geminiignore`,
-  `.aiignore`, `.codeiumignore`, `.clineignore`, `.kiroignore` and others. Content outside the generated
-  block is kept. Run `cleandesk sync --check` in CI to catch drift.
+  default, so Claude Code asks you on each access; `--claude-mode deny` to block; secret files such as `.env`
+  and `*.pem` are always denied), `.cursorignore`, `.geminiignore`, `.aiignore`, `.devinignore`,
+  `.clineignore`, `.kiroignore` and others. Content outside the generated block is kept, and the Claude Code
+  rules it wrote last time are replaced, so removing a pattern removes its rules. Run
+  `cleandesk sync --check` in CI to catch drift.
 - **The guard hook** (Claude Code plugin, or `cleandesk guard` in your hook settings) asks before a file tool
-  or shell command touches an off-desk path, and stops recursive searches (`grep -r`, `rg`, `git grep`) that
-  would sweep through off-desk folders, telling the agent how to exclude them.
+  or shell command touches an off-desk path, and stops content searches (Claude Code's Grep, `grep -r`, `rg`,
+  `git grep`) that would sweep through off-desk folders, telling the agent how to exclude them. Listings
+  (Glob, `ls`, `find`) still show file names, which is why originals are renamed.
 
 These stop an honest agent from wandering. They are not a sandbox: a script can open any file, and each
 agent's ignore file has its own gaps (see the [agent reference](agents.md)). For hard isolation, work in a
@@ -138,7 +142,8 @@ checkout or container without the material.
 
 - **Everyday session.** Start a fresh session per task. The always-loaded tier is clean, so most work (code,
   simulations, the manuscript body, notes, reports) never touches the restricted area. Keep your own prompts
-  in the discipline's vocabulary too, and do not paste raw source text or screenshots of documents.
+  in the discipline's vocabulary too (its accurate terms, not substitutes; see the
+  [scope](../README.md#scope-and-non-goals)), and do not paste raw source text or screenshots of documents.
 - **Restricted session.** For a task that needs the originals (reading a new paper, checking a citation,
   looking at old history), open a separate session, name the file it may read, and write the result back as
   a clean note. Later sessions read the note, not the original. The Claude Code plugin's
@@ -154,7 +159,8 @@ checkout or container without the material.
 2. Count what is there: `cleandesk audit` for the auto-loaded tier, and `cleandesk scan` for term hits per file
    (tracked files, instruction files, memory, skills, related projects).
 3. Run `cleandesk init`. It creates `.agentignore`, `restricted/` with `README.md`, `sources.md` and
-   `terms.txt`, Git ignore entries, the access rules, and each agent's settings.
+   `terms.txt`, Git ignore entries, the access rules, and the settings of each agent it detects (choose
+   others with `--target`).
 4. Write `restricted/sources.md` from the existing headers and bibliography, before editing them.
 5. Move originals into the restricted area, renaming documents to `<firstauthor><year>.pdf`.
 6. Move the bibliography into an included file; recompile and check for errors.
@@ -195,9 +201,11 @@ $ cleandesk scan --lines docs/notes.md
 ```
 
 In CI, pass the list as a secret instead of committing it: `CLEANDESK_TERMS` holds the list itself and
-`CLEANDESK_TERMS_FILE` a path to it. The equivalent with standard tools, if you cannot install cleandesk:
+`CLEANDESK_TERMS_FILE` a path to it. An approximation with standard tools, if you cannot install
+cleandesk (it uses grep's regular-expression syntax and does not scan file names):
 
 ```bash
-git ls-files -- ':!restricted' | grep -vE '\.(pdf|png)$' \
-  | xargs grep -ciEf restricted/terms.txt | grep -v ':0$'
+grep -vE '^[[:space:]]*(#|$)' restricted/terms.txt > /tmp/terms.patterns
+git ls-files -z -- ':!restricted' | grep -zvE '\.(pdf|png)$' \
+  | xargs -0 grep -ciEf /tmp/terms.patterns | grep -v ':0$'
 ```

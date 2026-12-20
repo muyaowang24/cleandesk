@@ -27,9 +27,9 @@ material.
   conversation, including after resuming it ([errors](https://code.claude.com/docs/en/errors#usage-policy-refusal)).
 - **This is by design, and the rates are low on average.** The classifiers judge responses in the context of
   the whole conversation, because judging them in isolation could be evaded. Their measured cost on production
-  traffic is small: refusals rose by 0.38% with the first system (Sharma et al., 2025,
-  [arXiv:2501.18837](https://arxiv.org/abs/2501.18837)) and 0.05% with the next
-  (Cunningham et al., 2026, [arXiv:2601.04603](https://arxiv.org/abs/2601.04603)). Averages hide
+  traffic is small: refusals rose by 0.38 percentage points with the first system (Sharma et al., 2025,
+  [arXiv:2501.18837](https://arxiv.org/abs/2501.18837)) and the next reports a 0.05% refusal
+  rate (Cunningham et al., 2026, [arXiv:2601.04603](https://arxiv.org/abs/2601.04603)). Averages hide
   concentration: a project whose files resemble a sensitive category can be blocked again and again.
 
 So the question to ask is not only "what did I type?" but "what did the agent load?".
@@ -37,7 +37,9 @@ So the question to ask is not only "what did I type?" but "what did the agent lo
 ## What public reports show
 
 A search of the Claude Code issue tracker in December 2026 found more than 1,700 issues that quote a
-usage-policy refusal or a safeguard notice. Reading a sample of them, the recurring patterns are:
+usage-policy refusal or a safeguard notice (GitHub issue search in `anthropics/claude-code` for
+`"violate our Usage Policy"`, `"Usage Policy" in:title` and `"safeguard" in:title`, duplicates removed). Reading
+a sample of them, the recurring patterns are:
 
 - **The trigger is usually something the agent loaded itself**: a document it opened, a report quoting other
   sources, a bibliography, dataset labels, the output of a tool or hook, a skill, a screenshot returned by a
@@ -45,7 +47,8 @@ usage-policy refusal or a safeguard notice. Reading a sample of them, the recurr
 - **Blocks repeat for the same project, data and model,** across sessions and sometimes across accounts.
 - **A fresh session helps only when the trigger was in the conversation history.** When it is in files that
   load at session start (instruction files, memory, hook output), every new session starts blocked.
-- **Once flagged content is in the conversation, later harmless turns keep failing,** including compaction.
+- **Once flagged content is in the conversation, later harmless turns keep failing;** even a `/compact`
+  request can fail.
 - **Retries sometimes succeed,** so the outcome is not deterministic.
 
 Maintainers answer that the check looks at the whole conversation, including project context such as
