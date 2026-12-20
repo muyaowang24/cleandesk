@@ -249,8 +249,8 @@ the work did not use. For that use, and for everything else here, these limits h
 
 cleandesk runs locally, makes no network requests, collects no telemetry and has no dependencies. It never
 prints a secret, a hidden string or a term from your list; findings name a kind and a line number. It
-changes files only when you run `init` or `sync`, and both keep your own content outside the blocks they
-generate.
+changes files only when you run `init`, `sync` or `strip`; `init` and `sync` keep your own content outside the
+blocks they generate.
 
 ## Status
 

@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
   (`/plugin install cleandesk-guard@cleandesk`). The `cleandesk` plugin now holds only the skills, without
   hooks, scripts or the unrecognized `network` field, so it can be listed in the Claude plugin directory,
   which accepts hooks and scripts only from verified organizations.
+- The `cleandesk` plugin's listing leads with fewer false safety flags and wasted tokens, keeps the name in
+  lowercase, and links documentation, support and a privacy statement.
 
 ## [0.1.0] - 2026-12-20
 

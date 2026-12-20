@@ -16,11 +16,15 @@ GUARD_PLUGIN = ROOT / "plugins" / "cleandesk-guard"
 # Manifest fields the Claude plugin directory accepts from unverified organizations (a subset).
 DIRECTORY_FIELDS = {
     "name",
+    "displayName",
     "version",
     "description",
     "author",
     "homepage",
     "repository",
+    "documentationUrl",
+    "supportUrl",
+    "privacyPolicyUrl",
     "license",
     "keywords",
 }
