@@ -78,7 +78,9 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["PLC0415"]
-"src/cleandesk/guard.py" = ["PTH"] # standalone hook script, kept close to the standard library
+# The guard is a standalone hook script (also shipped in the plugin); it stays close to os.path.
+"src/cleandesk/guard.py" = ["PTH"]
+"plugins/cleandesk/hooks/guard.py" = ["PTH"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

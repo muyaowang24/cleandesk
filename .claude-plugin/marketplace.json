@@ -1,0 +1,12 @@
+{
+  "name": "cleandesk",
+  "description": "Context hygiene for AI coding agents",
+  "owner": { "name": "Muyao Wang" },
+  "plugins": [
+    {
+      "name": "cleandesk",
+      "source": "./plugins/cleandesk",
+      "description": "Audit what Claude Code loads, guard a restricted area, and keep originals off the desk."
+    }
+  ]
+}
