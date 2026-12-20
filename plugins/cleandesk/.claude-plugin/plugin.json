@@ -1,0 +1,25 @@
+{
+  "name": "cleandesk",
+  "version": "0.1.0",
+  "description": "Context hygiene for Claude Code: audit what sessions load, keep a restricted area off the desk, and read originals only with permission.",
+  "author": {
+    "name": "Muyao Wang"
+  },
+  "homepage": "https://github.com/muyaowang24/cleandesk",
+  "repository": "https://github.com/muyaowang24/cleandesk",
+  "license": "MIT",
+  "keywords": [
+    "context-hygiene",
+    "context-engineering",
+    "privacy",
+    "security",
+    "agentignore"
+  ],
+  "network": {
+    "hosts": [
+      "github.com",
+      "pypi.org",
+      "files.pythonhosted.org"
+    ]
+  }
+}

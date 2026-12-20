@@ -1,0 +1,47 @@
+"""Consistency checks for the Claude Code plugin and marketplace in this repository."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from cleandesk import __version__, frontmatter
+
+ROOT = Path(__file__).resolve().parents[1]
+PLUGIN = ROOT / "plugins" / "cleandesk"
+MAX_DESCRIPTION = 350  # skill descriptions load in every session: keep them short
+
+pytestmark = pytest.mark.skipif(not PLUGIN.is_dir(), reason="plugin not in this checkout")
+
+
+def load_json(path: Path) -> dict:  # type: ignore[type-arg]
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_manifest_and_marketplace_agree() -> None:
+    manifest = load_json(PLUGIN / ".claude-plugin" / "plugin.json")
+    market = load_json(ROOT / ".claude-plugin" / "marketplace.json")
+    assert manifest["name"] == "cleandesk"
+    assert manifest["version"] == __version__
+    entry = next(p for p in market["plugins"] if p["name"] == manifest["name"])
+    assert (ROOT / entry["source"]).resolve() == PLUGIN.resolve()
+
+
+def test_hook_points_at_the_bundled_guard() -> None:
+    hooks = load_json(PLUGIN / "hooks" / "hooks.json")["hooks"]["PreToolUse"]
+    commands = [h["command"] for group in hooks for h in group["hooks"]]
+    assert commands == ['python3 "${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"']
+    assert (PLUGIN / "hooks" / "guard.py").is_file()
+
+
+def test_skills_have_short_matching_front_matter() -> None:
+    skills = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
+    assert {s.parent.name for s in skills} == {"audit", "migrate", "restricted-session"}
+    for skill in skills:
+        meta, body = frontmatter.split(skill.read_text(encoding="utf-8"))
+        assert meta.get("name") == skill.parent.name
+        description = frontmatter.as_text(meta.get("description"))
+        assert 40 < len(description) <= MAX_DESCRIPTION, skill
+        assert body.strip()
