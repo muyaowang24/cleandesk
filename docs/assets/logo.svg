@@ -1,31 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-labelledby="title">
-  <title id="title">cleandesk</title>
-  <style>
-    .wood { fill: #334155; }
-    .paper { fill: #ffffff; stroke: #334155; }
-    .line { stroke: #10b981; }
-    .lock { fill: #10b981; }
-    .shackle { stroke: #10b981; }
-    @media (prefers-color-scheme: dark) {
-      .wood { fill: #cbd5e1; }
-      .paper { fill: #0f172a; stroke: #cbd5e1; }
-      .line { stroke: #34d399; }
-      .lock { fill: #34d399; }
-      .shackle { stroke: #34d399; }
-    }
-  </style>
-  <!-- one sheet on the desk: only what the task needs -->
-  <g transform="rotate(-6 52 46)">
-    <rect class="paper" x="34" y="22" width="36" height="46" rx="3" stroke-width="4"/>
-    <line class="line" x1="42" y1="34" x2="62" y2="34" stroke-width="4" stroke-linecap="round"/>
-    <line class="line" x1="42" y1="44" x2="62" y2="44" stroke-width="4" stroke-linecap="round"/>
-    <line class="line" x1="42" y1="54" x2="55" y2="54" stroke-width="4" stroke-linecap="round"/>
+  <title id="title">cleandesk: the agent sees the one page the task needs; the rest stays in the dark</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1E293B"/>
+      <stop offset="1" stop-color="#0B1120"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FDE68A" stop-opacity=".7"/>
+      <stop offset="1" stop-color="#FDE68A" stop-opacity=".04"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#FDE68A" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#FDE68A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- the agent (sparkle) lights one page: the context the task needs -->
+  <path d="M62.2 19 H65.8 L101 104 H27 Z" fill="url(#beam)"/>
+  <circle cx="64" cy="19" r="20" fill="url(#glow)"/>
+  <path d="M64 5.5 Q67.3 15.7 77.5 19 Q67.3 22.3 64 32.5 Q60.7 22.3 50.5 19 Q60.7 15.7 64 5.5Z" fill="#FDE68A"/>
+  <path d="M48 50 H72 L84 62 V99 Q84 103 80 103 H48 Q44 103 44 99 V54 Q44 50 48 50Z" fill="#F8FAFC"/>
+  <path d="M72 50 V60 Q72 62 74 62 H84Z" fill="#CBD5E1"/>
+  <g stroke="#14B8A6" stroke-width="5" stroke-linecap="round">
+    <line x1="53" y1="74" x2="75" y2="74"/>
+    <line x1="53" y1="83" x2="75" y2="83"/>
+    <line x1="53" y1="92" x2="66" y2="92"/>
   </g>
-  <!-- desk top and legs -->
-  <rect class="wood" x="12" y="72" width="104" height="9" rx="4.5"/>
-  <rect class="wood" x="18" y="81" width="7" height="33" rx="3"/>
-  <!-- locked drawer: the restricted area -->
-  <rect class="wood" x="70" y="81" width="40" height="33" rx="4"/>
-  <path class="shackle" d="M84 96 v-4 a6 6 0 0 1 12 0 v4" fill="none" stroke-width="3.5"/>
-  <rect class="lock" x="81" y="95" width="18" height="13" rx="3"/>
+  <!-- in the dark: a file the task does not need, and the locked restricted area -->
+  <path d="M11 68 H22.5 L30 75.5 V94 Q30 98 26 98 H11 Q7 98 7 94 V72 Q7 68 11 68Z" fill="#3E4C63"/>
+  <path d="M22.5 68 V73.5 Q22.5 75.5 24.5 75.5 H30Z" fill="#2A374B"/>
+  <path d="M104.6 76 V71 A5.4 5.4 0 0 1 115.4 71 V76" fill="none" stroke="#5B6B82" stroke-width="3.4" stroke-linecap="round"/>
+  <rect x="100" y="75" width="20" height="16" rx="3.6" fill="#5B6B82"/>
+  <circle cx="110" cy="81.8" r="2" fill="#0F172A"/>
 </svg>

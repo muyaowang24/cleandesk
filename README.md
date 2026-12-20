@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" width="112" alt="cleandesk logo: a desk with one sheet of paper and a locked drawer">
+  <img src="docs/assets/logo.svg" width="112" alt="cleandesk logo: an AI sparkle lights one page, while another file and a padlock stay in the dark">
 </p>
 
 <h1 align="center">cleandesk</h1>
