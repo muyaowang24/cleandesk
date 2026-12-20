@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-20
+
+First public release.
+
 ### Added
 
 - `cleandesk audit`: lists every file that AI coding agents load without being asked (instruction
@@ -37,3 +41,6 @@ All notable changes to this project are documented here. The format follows
 - Templates for instruction files (Cursor, Copilot), Claude Code settings, CI and pre-commit.
 - Documentation: guide, agent reference with sources, evidence, false positives, cases, CLI
   reference and FAQ.
+
+[Unreleased]: https://github.com/muyaowang24/cleandesk/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/muyaowang24/cleandesk/releases/tag/v0.1.0
