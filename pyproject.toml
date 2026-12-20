@@ -1,0 +1,90 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cleandesk"
+dynamic = ["version"]
+description = "Context hygiene for AI coding agents: see what your agent loads, keep everything else off its desk."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Muyao Wang" }]
+keywords = [
+  "ai-agents",
+  "agents-md",
+  "claude-code",
+  "codex",
+  "context-engineering",
+  "cursor",
+  "gemini-cli",
+  "llm",
+  "prompt-injection",
+  "secrets",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/muyaowang24/cleandesk"
+Documentation = "https://github.com/muyaowang24/cleandesk#readme"
+Issues = "https://github.com/muyaowang24/cleandesk/issues"
+Changelog = "https://github.com/muyaowang24/cleandesk/blob/main/CHANGELOG.md"
+
+[project.scripts]
+cleandesk = "cleandesk.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.15", "mypy>=1.15"]
+
+[tool.hatch.version]
+path = "src/cleandesk/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "PIE", "RUF", "PTH", "PL"]
+ignore = [
+  "PLR0911", # many returns are clearer than nesting in small parsers
+  "PLR0912",
+  "PLR0913",
+  "PLR0915",
+  "PLR2004", # magic numbers in tests and heuristics
+  "PLW0603",
+  "RUF001",  # the detector deliberately names ambiguous characters
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLC0415"]
+"src/cleandesk/guard.py" = ["PTH"] # standalone hook script, kept close to the standard library
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src/cleandesk"]

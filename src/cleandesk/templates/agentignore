@@ -1,0 +1,14 @@
+# .agentignore: paths that AI agents should not read unless you allow it in the session.
+# Gitignore syntax. `cleandesk sync` copies these patterns into each agent's own settings
+# (Claude Code permission rules, .cursorignore, .geminiignore, .aiignore, ...).
+
+# Restricted area: originals that everyday tasks do not need (see {dir}/README.md)
+{dir}/
+
+# Secrets and credentials: agents never need these
+.env
+.env.local
+.env.*.local
+*.pem
+*.p12
+id_rsa*
