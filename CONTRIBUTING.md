@@ -42,9 +42,15 @@ Strings that look like credentials or personal paths in tests are assembled at r
 
 ## The guard and the plugin
 
-`plugins/cleandesk/hooks/guard.py` is a copy of `src/cleandesk/guard.py`, because a plugin cannot reach files
-outside its folder. After changing the guard, copy it (`cp src/cleandesk/guard.py plugins/cleandesk/hooks/`);
-a test fails if the copies differ. Validate the plugin with `claude plugin validate ./plugins/cleandesk`.
+There are two plugins. `plugins/cleandesk` holds the skills and nothing else: no hooks, scripts or extra
+manifest fields, because the Claude plugin directory accepts those only from verified organizations (a test
+checks this). `plugins/cleandesk-guard` holds the guard hook and is installed from this repository's
+marketplace.
+
+`plugins/cleandesk-guard/hooks/guard.py` is a copy of `src/cleandesk/guard.py`, because a plugin cannot reach
+files outside its folder. After changing the guard, copy it
+(`cp src/cleandesk/guard.py plugins/cleandesk-guard/hooks/`); a test fails if the copies differ. Validate both
+plugins with `claude plugin validate ./plugins/cleandesk` and `claude plugin validate ./plugins/cleandesk-guard`.
 
 ## Pull requests
 
@@ -59,4 +65,4 @@ a test fails if the copies differ. Validate the plugin with `claude plugin valid
 ## Releases
 
 Semantic Versioning with tags `vX.Y.Z`. The version is in `src/cleandesk/__init__.py` and
-`plugins/cleandesk/.claude-plugin/plugin.json` (a test checks they agree).
+both `plugins/*/.claude-plugin/plugin.json` files (a test checks they agree).

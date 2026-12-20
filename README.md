@@ -82,10 +82,13 @@ cleandesk check    # one gate for CI and pre-commit
 ```text
 /plugin marketplace add muyaowang24/cleandesk
 /plugin install cleandesk@cleandesk
+/plugin install cleandesk-guard@cleandesk
 ```
 
-Then run `/cleandesk:audit`. The plugin also asks you before Claude reads anything listed in
-`.agentignore`, and stops content searches (Grep, `grep -r`, `rg`, `git grep`) that would sweep through it.
+Then run `/cleandesk:audit`. `cleandesk` adds the skills; `cleandesk-guard` adds a hook that asks you before
+Claude reads anything listed in `.agentignore`, and stops content searches (Grep, `grep -r`, `rg`, `git grep`)
+that would sweep through it. They are separate plugins so that the skills can be listed in the Claude plugin
+directory, which accepts hooks only from verified organizations.
 
 ### In CI and pre-commit
 

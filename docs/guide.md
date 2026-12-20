@@ -129,10 +129,10 @@ An instruction file asks; a setting enforces. Use both.
   `.clineignore`, `.kiroignore` and others. Content outside the generated block is kept, and the Claude Code
   rules it wrote last time are replaced, so removing a pattern removes its rules. Run
   `cleandesk sync --check` in CI to catch drift.
-- **The guard hook** (Claude Code plugin, or `cleandesk guard` in your hook settings) asks before a file tool
-  or shell command touches an off-desk path, and stops content searches (Claude Code's Grep, `grep -r`, `rg`,
-  `git grep`) that would sweep through off-desk folders, telling the agent how to exclude them. Listings
-  (Glob, `ls`, `find`) still show file names, which is why originals are renamed.
+- **The guard hook** (the `cleandesk-guard` plugin, or `cleandesk guard` in your hook settings) asks before a
+  file tool or shell command touches an off-desk path, and stops content searches (Claude Code's Grep,
+  `grep -r`, `rg`, `git grep`) that would sweep through off-desk folders, telling the agent how to exclude
+  them. Listings (Glob, `ls`, `find`) still show file names, which is why originals are renamed.
 
 These stop an honest agent from wandering. They are not a sandbox: a script can open any file, and each
 agent's ignore file has its own gaps (see the [agent reference](agents.md)). For hard isolation, work in a

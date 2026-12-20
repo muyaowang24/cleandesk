@@ -1,12 +1,19 @@
 {
   "name": "cleandesk",
   "description": "Context hygiene for AI coding agents",
-  "owner": { "name": "Muyao Wang" },
+  "owner": {
+    "name": "Muyao Wang"
+  },
   "plugins": [
     {
       "name": "cleandesk",
       "source": "./plugins/cleandesk",
-      "description": "Audit what Claude Code loads, guard a restricted area, and keep originals off the desk."
+      "description": "Skills to audit what Claude Code loads, move what tasks do not need into a restricted area, and read it only with permission."
+    },
+    {
+      "name": "cleandesk-guard",
+      "source": "./plugins/cleandesk-guard",
+      "description": "A hook that asks before Claude Code reads paths listed in .agentignore and stops content searches through them."
     }
   ]
 }

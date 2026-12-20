@@ -12,6 +12,18 @@ from cleandesk import __version__, frontmatter
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN = ROOT / "plugins" / "cleandesk"
+GUARD_PLUGIN = ROOT / "plugins" / "cleandesk-guard"
+# Manifest fields the Claude plugin directory accepts from unverified organizations (a subset).
+DIRECTORY_FIELDS = {
+    "name",
+    "version",
+    "description",
+    "author",
+    "homepage",
+    "repository",
+    "license",
+    "keywords",
+}
 MAX_DESCRIPTION = 350  # skill descriptions load in every session: keep them short
 
 pytestmark = pytest.mark.skipif(not PLUGIN.is_dir(), reason="plugin not in this checkout")
@@ -21,22 +33,23 @@ def load_json(path: Path) -> dict:  # type: ignore[type-arg]
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def test_manifest_and_marketplace_agree() -> None:
-    manifest = load_json(PLUGIN / ".claude-plugin" / "plugin.json")
+@pytest.mark.parametrize("plugin", [PLUGIN, GUARD_PLUGIN], ids=lambda p: p.name)
+def test_manifest_and_marketplace_agree(plugin: Path) -> None:
+    manifest = load_json(plugin / ".claude-plugin" / "plugin.json")
     market = load_json(ROOT / ".claude-plugin" / "marketplace.json")
-    assert manifest["name"] == "cleandesk"
+    assert manifest["name"] == plugin.name
     assert manifest["version"] == __version__
     entry = next(p for p in market["plugins"] if p["name"] == manifest["name"])
-    assert (ROOT / entry["source"]).resolve() == PLUGIN.resolve()
+    assert (ROOT / entry["source"]).resolve() == plugin.resolve()
 
 
 def test_hook_points_at_the_bundled_guard() -> None:
-    hooks = load_json(PLUGIN / "hooks" / "hooks.json")["hooks"]["PreToolUse"]
+    hooks = load_json(GUARD_PLUGIN / "hooks" / "hooks.json")["hooks"]["PreToolUse"]
     commands = [h["command"] for group in hooks for h in group["hooks"]]
     assert len(commands) == 1
     assert '"${CLAUDE_PLUGIN_ROOT}/hooks/guard.py"' in commands[0]
     assert "|| exit 0" in commands[0]  # no Python: stay out of the way instead of failing
-    assert (PLUGIN / "hooks" / "guard.py").is_file()
+    assert (GUARD_PLUGIN / "hooks" / "guard.py").is_file()
 
 
 def test_skills_have_short_matching_front_matter() -> None:
@@ -62,3 +75,14 @@ def test_launchers_run_the_release_that_matches_the_plugin() -> None:
     ]
     assert refs
     assert all(ref == f"@v{__version__}" for ref in refs), refs
+
+
+def test_skills_plugin_stays_eligible_for_the_directory() -> None:
+    """The plugin directory takes hooks, scripts and extra fields only from verified publishers."""
+    files = [
+        p.relative_to(PLUGIN) for p in PLUGIN.rglob("*") if p.is_file() and p.name != ".DS_Store"
+    ]
+    assert files
+    assert all(p.suffix in {".md", ".json", ".png"} for p in files), files
+    assert not (PLUGIN / "hooks").exists()
+    assert set(load_json(PLUGIN / ".claude-plugin" / "plugin.json")) <= DIRECTORY_FIELDS

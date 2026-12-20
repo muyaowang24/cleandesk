@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
 - The README opens with the problem most users meet first: legitimate work flagged by a safety check, or
   moved to an earlier model, over files the agent loaded on its own.
 - The social preview image leads with the same message: fewer false safety flags, fewer wasted tokens.
+- The guard hook moved into its own plugin, `cleandesk-guard`, in the same marketplace
+  (`/plugin install cleandesk-guard@cleandesk`). The `cleandesk` plugin now holds only the skills, without
+  hooks, scripts or the unrecognized `network` field, so it can be listed in the Claude plugin directory,
+  which accepts hooks and scripts only from verified organizations.
 
 ## [0.1.0] - 2026-12-20
 
