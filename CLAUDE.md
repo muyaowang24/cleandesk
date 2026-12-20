@@ -13,7 +13,9 @@ canonical document; extend it rather than creating parallel documents.
   the case it came from. Examples stay generic.
 - **Scope.** Reducing false positives on work that is genuinely outside the sensitive field; never disguising
   domain research or a code-word scheme. Keep the "Scope and non-goals" section of the README intact.
-- **Language.** All files in English; chat may be in Chinese.
+- **Language.** Only the chat replies to the user are in Chinese. Everything else is in English: files,
+  documents, artifacts, commit messages, code and comments, prompts to subagents or other models, tool-call
+  descriptions, and the agent's own reasoning.
 - **Git.** The Git directory is at `/Users/wangmuyao/.gitstore/context-hygiene.git` (`.git` here is a pointer
   file; pass `--repo muyaowang24/context-hygiene` to `gh`). A `post-commit` hook pushes every commit to the private
   repository `github.com/muyaowang24/context-hygiene`; after committing, check that `autopush.log` in the Git
