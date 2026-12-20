@@ -248,7 +248,7 @@ def update_claude_settings(
     return merge_claude_settings(existing, rules, previous)[0]
 
 
-def copilot_paths(lines: list[str]) -> list[str]:
+def copilot_paths(lines: list[str], root: Path | None = None) -> list[str]:
     """Translate gitignore patterns into Copilot content-exclusion paths (fnmatch, rooted)."""
     out: list[str] = []
     for line in lines:
@@ -257,9 +257,11 @@ def copilot_paths(lines: list[str]) -> list[str]:
             continue
         text = line.strip().removeprefix("\\").rstrip("/")
         body = text.lstrip("/")
-        if pattern.dir_only:
+        literal = not any(ch in body for ch in "*?[")
+        is_dir = pattern.dir_only or (root is not None and literal and (root / body).is_dir())
+        if is_dir:
             body += "/**"
-        path = "/" + body if pattern.anchored else ("**/" + body if pattern.dir_only else body)
+        path = "/" + body if pattern.anchored else ("**/" + body if is_dir else body)
         if path not in out:
             out.append(path)
     return out
@@ -293,7 +295,7 @@ def plan_sync(
             plan.changes.append(Change(CLAUDE_SETTINGS, target, old, new))
             plan.changes.append(Change(CLAUDE_STATE, target, old_state, render_state(owned)))
         elif target == "copilot":
-            paths = ", ".join(f'"{p}"' for p in copilot_paths(lines))
+            paths = ", ".join(f'"{p}"' for p in copilot_paths(lines, project.root))
             plan.notes.append(
                 "GitHub Copilot: content exclusion is a GitHub setting (repository settings, "
                 f"Copilot, Content exclusion). Add, after checking the syntax: {paths}"

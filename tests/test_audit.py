@@ -250,3 +250,14 @@ def test_symlinked_rule_folders_are_followed(make_tree: MakeTree, home: Path) ->
     (root / ".claude/rules").mkdir(parents=True)
     (root / ".claude/rules/shared").symlink_to(root / "shared-rules", target_is_directory=True)
     assert ".claude/rules/shared/style.md" in by_display(audit(load(root), home=home))
+
+
+def test_glob_mentions_are_not_imports_and_depth_is_per_agent(
+    make_tree: MakeTree, home: Path
+) -> None:
+    assert find_imports("See @docs/*.md and @notes/[ab].md\n") == []
+    chain = {f"l{i}.md": f"@l{i + 1}.md\n" for i in range(1, 6)}
+    root = make_tree({"CLAUDE.md": "@l1.md\n", "GEMINI.md": "@l1.md\n", **chain, "l6.md": "end\n"})
+    files = by_display(audit(load(root), home=home))
+    assert "claude" in files["l4.md"].agents and "claude" not in files["l5.md"].agents
+    assert "gemini" in files["l5.md"].agents

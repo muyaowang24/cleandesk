@@ -30,7 +30,7 @@ those it detects from their files. "(unverified)" marks statements that the sour
 
 | Agent | Loads automatically (project) | Keeps files out with | Strength | `cleandesk sync` writes |
 |---|---|---|---|---|
-| [Claude Code](#claude-code) | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/`, `CLAUDE.md` in parent folders; `AGENTS.md` only without `CLAUDE.md` | `Read(...)` and `Edit(...)` permission rules | hard (`deny`); ask (`ask`) | `ask` or `deny` rules in `.claude/settings.json` |
+| [Claude Code](#claude-code) | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/`, `CLAUDE.md` in parent folders; `AGENTS.md` only without `CLAUDE.md` | `Read(...)` and `Edit(...)` permission rules | hard (`deny`); ask (`ask`) | `ask` or `deny` rules in `.claude/settings.json` (secret files always `deny`), tracked in `.claude/cleandesk-rules.json` |
 | [OpenAI Codex](#openai-codex) | `AGENTS.override.md` or `AGENTS.md` in each directory from the Git root to the working directory | permission profile with `"deny"` paths in `config.toml` | hard for sandboxed commands; file tools (unverified) | note only |
 | [Gemini CLI](#gemini-cli) | `GEMINI.md` in the workspace and its parents up to `.git`; more when tools touch a directory | `.geminiignore` | agent tools | `.geminiignore` |
 | [Gemini Code Assist](#gemini-code-assist) | `GEMINI.md` (agent mode); `AGENT.md` (IntelliJ agent) | `.aiexclude` | index only | `.aiexclude` |
@@ -40,14 +40,14 @@ those it detects from their files. "(unverified)" marks statements that the sour
 | [JetBrains AI Assistant and Junie](#jetbrains-ai-assistant-and-junie) | `.aiassistant/rules/`; Junie: `.junie/AGENTS.md`, or `AGENTS.md` with `.junie/` rules | `.aiignore` (once enabled) | agent tools; ask (Junie) | `.aiignore` |
 | [Zed](#zed) | the first found of nine files, from `.rules` to `GEMINI.md` | `private_files` and `file_scan_exclusions` settings | agent tools | note only |
 | [Cline](#cline) | `.clinerules/`, `.cline/rules/`, `AGENTS.md`, `.cursorrules`, `.cursor/rules/`, `.windsurfrules` | `.clineignore` (deprecation announced) | hard (common read commands only) | `.clineignore` |
-| [Roo Code](#roo-code) | `.roo/rules/` (else `.roorules`, `.clinerules`), `AGENTS.md`, `AGENTS.local.md` | `.rooignore` | hard (common read commands only) | `.rooignore` |
-| [Kilo Code](#kilo-code) | `AGENTS.md` (else `CLAUDE.md`), legacy `.kilocode/rules/` | `permission` rules in `kilo.jsonc`; legacy `.kilocodeignore` | agent tools | `.kilocodeignore` |
+| [Roo Code](#roo-code) | `.roo/rules/` (else `.roorules`, `.clinerules`), `AGENTS.md` (else `AGENT.md`), `AGENTS.local.md` | `.rooignore` | hard (common read commands only) | `.rooignore` |
+| [Kilo Code](#kilo-code) | `AGENTS.md` (else `AGENT.md`, `CLAUDE.md`), legacy `.kilocode/rules/` | `permission` rules in `kilo.jsonc`; legacy `.kilocodeignore` | agent tools | `.kilocodeignore` |
 | [Aider](#aider) | nothing unless named with `--read` or `read:` | `.aiderignore` | agent tools (`/read` bypasses) | `.aiderignore` |
 | [Continue](#continue) | `.continue/rules/`; the first of `AGENTS.md`, `AGENT.md`, `CLAUDE.md` | `.continueignore` | index only (not `read_file`) | `.continueignore` |
 | [Augment Code](#augment-code) | `.augment/rules/`, `AGENTS.md`, `CLAUDE.md`, legacy `.augment-guidelines` | `.augmentignore` | index only | `.augmentignore` |
 | [Kiro](#kiro) | `.kiro/steering/`, `AGENTS.md` | `.kiroignore`; `permissions.yaml` | agent tools (shell unverified) | `.kiroignore` |
 | [Crush](#crush) | `AGENTS.md`, `CRUSH.md`, `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md`, `.cursorrules`, `.cursor/rules/`, `.github/copilot-instructions.md` | `.crushignore` | index only (not `view`) | `.crushignore` |
-| [Warp](#warp) | `AGENTS.md` or `WARP.md` | `.warpindexingignore` | index only | `.warpindexingignore` |
+| [Warp](#warp) | `WARP.md`, else `AGENTS.md` | `.warpindexingignore` | index only | `.warpindexingignore` |
 | [Qwen Code](#qwen-code) | `QWEN.md`, `AGENTS.md`, `.qwen/QWEN.local.md`, `.qwen/rules/`; memory index | `.qwenignore`, `.agentignore`, `.aiignore`; `permissions.deny` | agent tools; hard (`Read` deny rules) | note only (reads `.agentignore` itself) |
 | [Goose](#goose) | `.goosehints`, `AGENTS.md` | per-tool permissions only | none | note only |
 | [OpenCode](#opencode) | `AGENTS.md` (else `CLAUDE.md`) in each directory up to the home directory | `read` deny rules in the permissions | agent tools | note only |
@@ -55,8 +55,9 @@ those it detects from their files. "(unverified)" marks statements that the sour
 | [Amazon Q Developer](#amazon-q-developer) | `.amazonq/rules/`; CLI default agent: `AmazonQ.md`, `README.md` | CLI `fs_read.deniedPaths` | agent tools (CLI only) | note only |
 | [Factory Droid](#factory-droid) | `AGENTS.md`, `CLAUDE.md`, also inside `.factory/`, `.agents/`, `.agent/` | `sandbox.filesystem.denyRead` | hard (sandbox enabled) | note only |
 | [Antigravity CLI](#antigravity-cli) | `AGENTS.md`, `GEMINI.md`, `.agents/rules/` | Strict mode honors `.gitignore` | agent tools (unverified) | note only |
-| [OpenHands](#openhands) | `AGENTS.md`; `AGENT.md`, `.cursorrules`; `CLAUDE.md` or `GEMINI.md` by model | none (sandboxed runtime) | none | note only |
+| [OpenHands](#openhands) | `AGENTS.md`, `AGENT.md`, `.cursorrules`, legacy `.openhands/microagents/repo.md`; `CLAUDE.md` or `GEMINI.md` by model | none (sandboxed runtime) | none | note only |
 | [Trae](#trae) | `.trae/rules/`; `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md` when switched on | `.trae/.ignore` (being discontinued) | index only | note only |
+| [Tabnine](#tabnine) | `.tabnine/guidelines/`; CLI (retiring): `TABNINE.md` | none in the IDE (unverified); CLI `.tabnineignore` | none (IDE); search and listing (CLI) | note only |
 
 ## Claude Code
 
@@ -67,8 +68,8 @@ those it detects from their files. "(unverified)" marks statements that the sour
   `CLAUDE.md` loads the first time Claude touches a file there.
 - `AGENTS.md` only if no `CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or above (v2.1.277 or
   later); `AGENTS.local.md`, `AGENTS.override.md` and `.agents/` are never read.
-- Home: `~/.claude/CLAUDE.md` and `~/.claude/rules/`; the managed policy file
-  (`/Library/Application Support/ClaudeCode/CLAUDE.md` on macOS, `/etc/claude-code/CLAUDE.md` on Linux).
+- Home: `~/.claude/CLAUDE.md` and `~/.claude/rules/`; the managed policy file (`/etc/claude-code/CLAUDE.md` on
+  Linux, `/Library/Application Support/ClaudeCode/CLAUDE.md` on macOS, `C:\Program Files\ClaudeCode\CLAUDE.md`).
 - `@path` imports outside code, relative to the importing file, up to four hops.
 - Skill and subagent names and descriptions; a skill's body loads when it is used.
 - The guidance is under 200 lines per file. Files over 4 MiB are skipped, and block-level HTML comments are
@@ -92,12 +93,15 @@ those it detects from their files. "(unverified)" marks statements that the sour
 `MEMORY.md` load every session; topic files are read on demand. On by default; off with `/memory` or
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
 
-**With cleandesk** (ID `claude`): `audit` covers all of the above except the managed file and subdirectory
-files, and lists MCP server names in `.mcp.json`; the memory directory name it derives from the project path is
-observed, not documented (unverified). `sync` adds a `Read(...)` and an `Edit(...)` rule for each `.agentignore`
-pattern to `.claude/settings.json`, under `permissions.ask` (default) or `permissions.deny` (with
-`--claude-mode deny`); negated patterns are reported and skipped. The `cleandesk guard` hook also asks before
-off-desk reads and stops recursive searches through them.
+**With cleandesk** (ID `claude`): `audit` covers all of the above, managed files included, except subdirectory
+files, and lists MCP server names in `.mcp.json`; `AGENTS.md` counts only if no `CLAUDE.md`, `.claude/CLAUDE.md`
+or `CLAUDE.local.md` is at the root or above. The memory directory name it derives from the project path is
+observed, not documented (unverified). `sync` adds a `Read(...)` and an `Edit(...)` rule per `.agentignore`
+pattern to `.claude/settings.json`: under `permissions.deny` for secret files (`.env`, `*.pem`, `id_rsa*` and
+similar), else under `permissions.ask` (default) or `permissions.deny` (`--claude-mode deny` or `claude_mode` in
+`cleandesk.toml`). It records its rules in `.claude/cleandesk-rules.json` and later removes only those, never
+yours; negated patterns are reported and skipped. The `cleandesk guard` hook also asks before off-desk reads and
+stops recursive searches through them.
 
 **Sources:** [Memory](https://code.claude.com/docs/en/memory), [Permissions](https://code.claude.com/docs/en/permissions), [Settings](https://code.claude.com/docs/en/settings), [Hooks](https://code.claude.com/docs/en/hooks), [Sandboxing](https://code.claude.com/docs/en/sandboxing), [Skills](https://code.claude.com/docs/en/skills), [Subagents](https://code.claude.com/docs/en/sub-agents), [Tools reference](https://code.claude.com/docs/en/tools-reference), [Commands](https://code.claude.com/docs/en/commands)
 
@@ -132,8 +136,9 @@ off-desk reads and stops recursive searches through them.
 **Memory:** Codex Memories, off by default (`[features] memories = true`), keeps summaries of past chats in
 `$CODEX_HOME/memories_v2/` and injects them into new sessions.
 
-**With cleandesk** (ID `codex`): `audit` lists `AGENTS.md`, `AGENTS.override.md` and both home files, without the
-one-file-per-directory rule or the size cap. `sync` prints a note; add a profile like the one above.
+**With cleandesk** (ID `codex`): `audit` lists the first of `AGENTS.override.md` and `AGENTS.md` at the root and
+the first of the two home files; not the files of directories between the root and a deeper working directory,
+`project_doc_fallback_filenames` or the size cap. `sync` prints a note; add a profile like the one above.
 
 **Sources:** [AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md), [Permissions](https://learn.chatgpt.com/codex/permissions.md), [Memories](https://learn.chatgpt.com/codex/memories.md), [Skills](https://learn.chatgpt.com/codex/skills.md), [Config reference](https://learn.chatgpt.com/docs/config-file/config-reference), [defaults.toml](https://github.com/openai/codex/blob/main/codex-rs/config/defaults.toml), [agents_md.rs](https://github.com/openai/codex/blob/main/codex-rs/core/src/agents_md.rs), [issue #2847](https://github.com/openai/codex/issues/2847)
 
@@ -187,8 +192,9 @@ extensions no longer serve Google AI Pro, Ultra and free individual accounts; St
 
 **Memory:** code review on GitHub has optional server-side memory (`memory_config: { disabled: true }` turns it off).
 
-**With cleandesk** (ID `gemini-code-assist`): `audit` lists nothing under this agent: `GEMINI.md` is credited to
-Gemini CLI, and `AGENT.md` and the `.gemini/` review files are not modeled. `sync` writes `.aiexclude`.
+**With cleandesk** (ID `gemini-code-assist`): `audit` credits it with `GEMINI.md` and `AGENT.md` at the root
+(both, when both exist); not the `.gemini/` review files or the Gemini CLI files that agent mode in VS Code also
+loads. `sync` writes `.aiexclude`.
 
 **Sources:** [.aiexclude](https://docs.cloud.google.com/gemini/docs/codeassist/create-aiexclude-file), [.aiexclude in 2025](https://web.archive.org/web/20250403151726/https://developers.google.com/gemini-code-assist/docs/create-aiexclude-file), [Agent mode](https://docs.cloud.google.com/gemini/docs/codeassist/use-agentic-chat-pair-programmer), [Code review](https://docs.cloud.google.com/gemini/docs/code-review/customize-repo-review), [Android Studio](https://developer.android.com/studio/gemini/aiexclude), [status announcement](https://developers.googleblog.com/en/an-important-update-transitioning-gemini-cli-to-antigravity-cli/)
 
@@ -224,9 +230,9 @@ expire after 90 days by default, and only some are sent with each prompt. VS Cod
 200 lines of `/memories/` (user memory) into every session.
 
 **With cleandesk** (ID `copilot`): `audit` lists the root files above (`applyTo: "**"` counts as always), the two
-home locations and MCP server names in `.vscode/mcp.json`. `sync` cannot change the setting: it prints the
-`.agentignore` patterns, each with a leading `/`. Since the setting uses fnmatch, write directories as `/dir/**`
-and drop the `/` from patterns meant for any depth (such as `*.pdf`) before pasting.
+home locations and MCP server names in `.vscode/mcp.json`; not nested `AGENTS.md`, `REVIEW.md` or organization
+instructions. `sync` cannot change the setting: it prints the paths to add in fnmatch form (`/` before anchored
+patterns, `/**` after directories, `**/name/**` for `name/`, negations dropped); check them before pasting.
 
 **Sources:** [Instructions support](https://docs.github.com/en/copilot/reference/custom-instructions-support), [Repository instructions](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions), [CLI instructions](https://docs.github.com/en/copilot/how-tos/copilot-cli/add-custom-instructions), [CLI reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference), [Exclude content](https://docs.github.com/en/copilot/how-tos/configure-content-exclusion/exclude-content-from-copilot), [Content exclusion](https://docs.github.com/en/copilot/concepts/context/content-exclusion), [Copilot Memory](https://docs.github.com/en/copilot/concepts/agents/copilot-memory), [VS Code instructions](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference), [VS Code workspace context](https://code.visualstudio.com/docs/copilot/reference/workspace-context), [VS Code memory](https://code.visualstudio.com/docs/agents/run/memory.md), [code review changelog](https://blog.github.com/changelog/2026-06-12-copilot-code-review-new-configurations-and-controls/)
 
@@ -292,10 +298,11 @@ Windsurf became Devin Desktop on 2026-06-02; its agent is now Devin Local, and l
 **Memory:** legacy Cascade memories were kept in `~/.codeium/windsurf/memories/`, per workspace, and retrieved when
 judged relevant. Devin Local replaces memories with rules and skills.
 
-**With cleandesk** (ID `windsurf`): `audit` lists the root files above (rules classified by `trigger`),
-`.cursor/rules/*.mdc`, `CLAUDE.md`, `~/.devin/global_rules.md` and the legacy global rules; not `AGENT.md`,
-`~/.devin/rules/` or the Devin CLI home files. `sync` writes `.devinignore` (and `.codeiumignore` when present),
-which keeps files out of the index only; add `Read(...)` deny rules by hand for the agent.
+**With cleandesk** (ID `windsurf`): `audit` lists the root files above, `AGENT.md` included (rules classified by
+`trigger`), `.cursor/rules/*.mdc`, `CLAUDE.md`, `~/.devin/global_rules.md`, `~/.devin/rules/`,
+`~/.config/devin/AGENTS.md` and the legacy global rules; not legacy `.windsurf/global_rules.md`, `.claude/`,
+`~/.claude/CLAUDE.md` or nested files. `sync` writes `.devinignore` (and keeps `.codeiumignore` in step when
+present), which keeps files out of the index only; add `Read(...)` deny rules by hand for the agent.
 
 **Sources:** [FAQ](https://docs.devin.ai/desktop/devin-desktop-faq.md), [Cascade](https://docs.devin.ai/desktop/cascade.md), [Customizations](https://docs.devin.ai/desktop/devin-local/customizations.md), [Devin CLI rules](https://docs.devin.ai/cli/extensibility/rules.md), [.devinignore](https://docs.devin.ai/desktop/context-awareness/devin-ignore.md), [Advanced](https://docs.devin.ai/desktop/advanced.md), [Permissions](https://docs.devin.ai/desktop/devin-local/permissions.md), [Permission syntax](https://docs.devin.ai/cli/reference/permissions.md), [Cascade memories](https://docs.devin.ai/windsurf/plugins/cascade/memories.md), [Windsurf docs, April 2026](https://web.archive.org/web/20260413124857/https://docs.windsurf.com/windsurf/cascade/memories)
 
@@ -343,7 +350,7 @@ first-match order or the IDE rule types. `sync` writes `.aiignore`; check "Enabl
   Whether the agent's tools skip gitignored files is not documented (unverified).
 
 **With cleandesk** (ID `zed`): `audit` lists the first matching project file and `~/.config/zed/AGENTS.md`.
-`sync` prints a note; add the paths to `private_files` by hand.
+`sync` prints a note; add the paths to `private_files` or `file_scan_exclusions` by hand.
 
 **Sources:** [Instructions](https://zed.dev/docs/ai/instructions.md), [All settings](https://zed.dev/docs/reference/all-settings.md), [Sandboxing](https://zed.dev/docs/ai/sandboxing.md), [Skills](https://zed.dev/docs/ai/skills.md), [read_file_tool.rs](https://github.com/zed-industries/zed/blob/main/crates/agent/src/tools/read_file_tool.rs)
 
@@ -367,8 +374,8 @@ first-match order or the IDE rule types. `sync` writes `.aiignore`; check "Enabl
 
 **Memory:** none built in; "Memory Bank" is a rule that tells the agent to keep Markdown files in `memory-bank/`.
 
-**With cleandesk** (ID `cline`): `audit` lists the files above except `~/Cline/Rules/`, classifying rules by
-`paths`. `sync` writes `.clineignore`.
+**With cleandesk** (ID `cline`): `audit` lists the files above, `~/Cline/Rules/` included, classifying rules by
+`paths` (and `.cursor/rules/` by `alwaysApply`). `sync` writes `.clineignore`.
 
 **Sources:** [Rules](https://docs.cline.bot/customization/cline-rules), [.clineignore](https://docs.cline.bot/customization/clineignore), [Deprecations](https://docs.cline.bot/resources/deprecations), [Memory Bank](https://docs.cline.bot/best-practices/memory-bank), [paths.ts](https://github.com/cline/cline/blob/main/sdk/packages/shared/src/storage/paths.ts), [external-rules.ts](https://github.com/cline/cline/blob/main/apps/vscode/src/core/context/instructions/user-instructions/external-rules.ts), [ClineIgnoreController.ts](https://github.com/cline/cline/blob/main/apps/vscode/src/core/ignore/ClineIgnoreController.ts)
 
@@ -388,8 +395,9 @@ Archived on 2026-05-15 (v3.54.0); installed copies still work, and [Kilo Code](#
   matches; listings and mentions filter or lock-mark them; `execute_command` is blocked only for a fixed list of
   reading commands (`cat`, `grep`, ...). It "does not create a system-level sandbox". Indexing skips matches too.
 
-**With cleandesk** (ID `roo`): `audit` lists the files above as always loaded, without the fallback order or
-`AGENT.md`. `sync` writes `.rooignore`.
+**With cleandesk** (ID `roo`): `audit` lists the first of `AGENTS.md` and `AGENT.md`, `AGENTS.local.md`, and
+`.roo/rules/`, `.roorules`, `.clinerules` and `~/.roo/rules/`, all as always loaded, without the fallback order
+of the rule files; not mode rules or subfolder files. `sync` writes `.rooignore`.
 
 **Sources:** [Custom instructions](https://roocodeinc.github.io/Roo-Code/features/custom-instructions), [.rooignore](https://roocodeinc.github.io/Roo-Code/features/rooignore), [Codebase indexing](https://roocodeinc.github.io/Roo-Code/features/codebase-indexing), [custom-instructions.ts](https://github.com/RooCodeInc/Roo-Code/blob/main/src/core/prompts/sections/custom-instructions.ts)
 
@@ -418,9 +426,10 @@ builds use it is unclear (unverified).
 **Memory:** Kilo Memory, opt-in (`/memory on`), lives in `~/.local/share/kilo/memory/<project>-<hash>/`; an index
 is injected at session start. The "v2" notes say memory is postponed (unverified).
 
-**With cleandesk** (ID `kilo`): `audit` lists the first of `AGENTS.md` and `CLAUDE.md`, `.kilocode/rules/` and
-`~/.config/kilo/AGENTS.md`; not the other fallbacks, legacy files, `instructions` or includes. `sync` writes
-`.kilocodeignore`; for the current mechanism, add the paths to `permission.read` and `permission.edit` by hand.
+**With cleandesk** (ID `kilo`): `audit` lists the first of `AGENTS.md`, `AGENT.md` and `CLAUDE.md`,
+`.kilocode/rules/`, and the first of `~/.config/kilo/AGENTS.md` and `~/.claude/CLAUDE.md`; not `CONTEXT.md`,
+`$KILO_CONFIG_DIR`, the other legacy files, `instructions` or includes. `sync` writes `.kilocodeignore`; for the
+current mechanism, add the paths to `permission.read` and `permission.edit` by hand.
 
 **Sources:** [AGENTS.md](https://kilo.ai/docs/customize/agents-md), [Custom rules](https://kilo.ai/docs/customize/custom-rules), [.kilocodeignore and permissions](https://kilo.ai/docs/customize/context/kilocodeignore), [Memory](https://kilo.ai/docs/customize/context/memory), [instruction.ts](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/session/instruction.ts), [v2 config](https://github.com/Kilo-Org/kilocode/blob/main/packages/kilo-docs/pages/v2/config.md), [rules migration](https://github.com/Kilo-Org/kilocode/blob/main/packages/opencode/src/kilocode/docs/rules-migration.md)
 
@@ -457,8 +466,9 @@ VS Code and JetBrains extensions, and the `cn` CLI (alpha).
 - `cn`: `~/.continue/permissions.yaml` with `allow`, `ask` and `exclude` tool patterns; excluding `Read` for a
   path glob is not documented (unverified).
 
-**With cleandesk** (ID `continue`): `audit` lists `.continue/rules/` (by front matter), and both `AGENTS.md` and
-`CLAUDE.md` instead of the first; not `AGENT.md`, `CODEX.md`, `~/.continue/rules/`. `sync` writes `.continueignore`.
+**With cleandesk** (ID `continue`): `audit` lists `.continue/rules/` (by front matter) and the first of
+`AGENTS.md`, `AGENT.md` and `CLAUDE.md`; not `CODEX.md`, `~/.continue/rules/` or rules in `config.yaml`. `sync`
+writes `.continueignore`.
 
 **Sources:** [Rules](https://docs.continue.dev/customize/deep-dives/rules), [.continueignore](https://docs.continue.dev/reference/deprecated-codebase), [CLI tool permissions](https://docs.continue.dev/cli/tool-permissions), [loadMarkdownRules.ts](https://github.com/continuedev/continue/blob/main/core/config/markdown/loadMarkdownRules.ts), [systemMessage.ts](https://github.com/continuedev/continue/blob/main/extensions/cli/src/systemMessage.ts), [readFile.ts](https://github.com/continuedev/continue/blob/main/core/tools/implementations/readFile.ts)
 
@@ -482,8 +492,8 @@ VS Code and JetBrains extensions, and the `cn` CLI (alpha).
 undocumented; one report places it under `~/.augment/` (unverified).
 
 **With cleandesk** (ID `augment`): `audit` lists `.augment/rules/*.md` (by `type`), `.augment-guidelines`,
-`AGENTS.md`, `CLAUDE.md` and `~/.augment/rules/`; not `user-guidelines.md`, `.mdc` rules or the system prompt
-files. `sync` writes `.augmentignore`.
+`AGENTS.md`, `CLAUDE.md`, and `~/.augment/user-guidelines.md` and `~/.augment/rules/` as always loaded; not
+`.mdc` rules, the CLI's parent and lazily loaded files or the system prompt files. `sync` writes `.augmentignore`.
 
 **Sources:** [Guidelines and rules](https://docs.augmentcode.com/setup-augment/guidelines), [CLI rules](https://docs.augmentcode.com/cli/rules.md), [Workspace indexing](https://docs.augmentcode.com/setup-augment/workspace-indexing.md), [CLI permissions](https://docs.augmentcode.com/cli/permissions.md), [Memory review](https://www.augmentcode.com/blog/how-we-built-memory-review)
 
@@ -528,9 +538,9 @@ without includes or nested `AGENTS.md`. `sync` writes `.kiroignore`.
 - No path-based read deny; tools can be disabled (`disabled_tools`), and a `PreToolUse` hook, run in a "largely
   Claude Code-compatible" way, can block reads.
 
-**With cleandesk** (ID `crush`): `audit` lists the main files above, but classifies `.cursor/rules/` by
-`alwaysApply` although Crush loads every file there, and skips `CLAUDE.local.md`, the `.local.md` variants and
-`context_paths`. `sync` writes `.crushignore`.
+**With cleandesk** (ID `crush`): `audit` lists the files above, `CLAUDE.local.md` included, and both home files,
+but classifies `.cursor/rules/` by `alwaysApply` although Crush loads every file there; it skips `CRUSH.local.md`,
+the case variants and `context_paths`. `sync` writes `.crushignore`.
 
 **Sources:** [config.go](https://github.com/charmbracelet/crush/blob/main/internal/config/config.go), [Global context](https://github.com/charmbracelet/crush/blob/main/docs/advanced/03-global-context.md), [Permissions](https://github.com/charmbracelet/crush/blob/main/docs/configuration/03-permissions.md)
 
@@ -549,8 +559,8 @@ without includes or nested `AGENTS.md`. `sync` writes `.kiroignore`.
 
 **Memory:** Agent Memory (research preview, per team) injects relevant memories at task start.
 
-**With cleandesk** (ID `warp`): `audit` lists `AGENTS.md`, `WARP.md` (both, although `WARP.md` wins) and
-`~/.agents/AGENTS.md`. `sync` writes `.warpindexingignore`.
+**With cleandesk** (ID `warp`): `audit` lists `WARP.md`, else `AGENTS.md`, and `~/.agents/AGENTS.md`; not Warp
+Drive rules or subdirectory files. `sync` writes `.warpindexingignore`.
 
 **Sources:** [Rules](https://docs.warp.dev/agents/capabilities/rules), [Codebase Context](https://docs.warp.dev/agents/capabilities/codebase-context.md), [Permissions and profiles](https://docs.warp.dev/agents/cli/permissions-and-profiles.md), [Agent Memory](https://docs.warp.dev/agents/agent-memory/)
 
@@ -576,8 +586,8 @@ the `MEMORY.md` index (up to 200 lines or 25,000 UTF-16 code units) loads into e
 `memory.enableManagedAutoMemory: false`.
 
 **With cleandesk** (ID `qwen`): `audit` lists the files above (rules as always loaded) and follows imports five
-levels, a depth taken from Gemini CLI (Qwen documents none); it does not read the memory index. `sync` writes
-nothing, since Qwen reads `.agentignore` itself; add `Read(...)` deny rules by hand to cover shell commands.
+levels, a depth taken from Gemini CLI (Qwen documents none); it does not read the memory index. `sync` only
+prints a note, since Qwen reads `.agentignore` itself; add `Read(...)` deny rules by hand to cover shell commands.
 
 **Sources:** [Memory](https://qwenlm.github.io/qwen-code-docs/en/users/features/memory/), [.qwenignore](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/qwen-ignore/), [Settings](https://github.com/QwenLM/qwen-code/blob/main/docs/users/configuration/settings.md), [memory-constants.ts](https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/utils/memory-constants.ts)
 
@@ -599,8 +609,8 @@ Current documentation is at goose-docs.ai; older pages that describe `.gooseigno
 **Memory:** the Memory extension (off until enabled) keeps `.goose/memory/` and `~/.config/goose/memory/` and
 loads all memories at session start.
 
-**With cleandesk** (ID `goose`): `audit` lists `.goosehints`, `AGENTS.md` and `~/.config/goose/.goosehints` and
-follows imports four levels; not the other home files or memory. `sync` prints a note.
+**With cleandesk** (ID `goose`): `audit` lists `.goosehints`, `AGENTS.md` and the three home files above, and
+follows imports three levels; not nested files, other `CONTEXT_FILE_NAMES` or memory. `sync` prints a note.
 
 **Sources:** [Using .goosehints](https://goose-docs.ai/docs/guides/context-engineering/using-goosehints), [Persistent instructions](https://goose-docs.ai/docs/guides/context-engineering/using-persistent-instructions), [Tool permissions](https://goose-docs.ai/docs/guides/managing-tools/tool-permissions), [Memory extension](https://goose-docs.ai/docs/mcp/memory-mcp), [issue #10343](https://github.com/aaif-goose/goose/issues/10343), [load_hints.rs](https://github.com/aaif-goose/goose/blob/main/crates/goose/src/hints/load_hints.rs)
 
@@ -624,8 +634,9 @@ replaces the Tabnine CLI, uses the same files and permissions.
   `{"action": "read", "resource": "restricted/*", "effect": "deny"}`; `*` matches across `/`. The default policy
   allows everything except `.env` reads (ask). V1: `"permission": {"read": {"restricted/*": "deny"}}`.
 
-**With cleandesk** (ID `opencode`): `audit` lists the first of `AGENTS.md` and `CLAUDE.md` at the root and
-`~/.config/opencode/AGENTS.md`; not parent directories, the `~/.claude/CLAUDE.md` fallback or `instructions`.
+**With cleandesk** (ID `opencode`): `audit` lists the first of `AGENTS.md` and `CLAUDE.md` at the root,
+`AGENTS.md` in each parent directory up to the home directory, and the first of `~/.config/opencode/AGENTS.md`
+and `~/.claude/CLAUDE.md`; not the `CLAUDE.md` fallback in parent directories, nested files or `instructions`.
 `sync` prints a note; add `read` and `edit` deny rules by hand.
 
 **Sources:** [Rules](https://opencode.ai/docs/rules/), [Permissions](https://opencode.ai/docs/permissions/), [Migrating from V1](https://opencode.ai/docs/migrate-v1/), [ripgrep.ts](https://github.com/anomalyco/opencode/blob/dev/packages/core/src/ripgrep.ts), [Tabnine migration](https://docs.tabnine.com/main/getting-started/tabnine-plugin-for-opencode/migrating-from-tabnine-cli.md)
@@ -649,8 +660,8 @@ replaces the Tabnine CLI, uses the same files and permissions.
 **Memory:** no first-party store (unverified); the agent can read earlier threads, which are stored on the server.
 
 **With cleandesk** (ID `amp`): `audit` lists the first of `AGENTS.md`, `AGENT.md` and `CLAUDE.md` at the root,
-`.claude/rules/` and both home files, and follows imports four levels; not parents, system-wide files or glob
-imports. `sync` prints a note.
+`AGENTS.md` in each parent directory up to the home directory, `.claude/rules/` and both home files, and follows
+imports five levels; not the parent-directory fallbacks, system-wide files or glob imports. `sync` prints a note.
 
 **Sources:** [AGENTS.md](https://ampcode.com/docs/customize/agents-md), [CLI settings](https://ampcode.com/docs/cli/settings), [Plugins](https://ampcode.com/docs/customize/plugins), [Legacy permission rules](https://ampcode.com/docs/legacy-permissions-rules.txt), [Threads](https://ampcode.com/docs/threads)
 
@@ -711,8 +722,9 @@ The consumer successor to Gemini CLI (`agy`); the Antigravity app reads the same
 - No ignore file is documented. In Strict mode the agent "respects `.gitignore` rules" and stays inside the
   workspace; a forum report says gitignored files were still readable in 2.5.5 (unverified).
 
-**With cleandesk** (ID `antigravity`): `audit` lists the three root sources as always loaded, without `trigger`
-classes or home files. `sync` prints a note; with no marker file, name it with `--target antigravity`.
+**With cleandesk** (ID `antigravity`): `audit` lists the three root sources and the five home sources, all as
+always loaded, without `trigger` classes. `sync` prints a note (no ignore file; Strict mode honors `.gitignore`);
+with no marker file, name it with `--target antigravity`.
 
 **Sources:** [Rules](https://antigravity.google/docs/rules.md), [Migrating from Gemini CLI](https://antigravity.google/docs/gcli-migration), [Settings](https://antigravity.google/docs/settings.md), [forum report](https://discuss.ai.google.dev/t/ag-ide-gitignore-access/179272)
 
@@ -728,8 +740,8 @@ classes or home files. `sync` prints a note; with no marker file, name it with `
 - No ignore file or path permission was found (unverified). The agent runs in a sandboxed runtime and can read
   what is mounted, so keep material out of the mounted workspace.
 
-**With cleandesk** (ID `openhands`): `audit` lists `AGENTS.md` and `.cursorrules`; not `AGENT.md`, the
-model-specific files or `.openhands/microagents/repo.md`. `sync` prints a note.
+**With cleandesk** (ID `openhands`): `audit` lists `.openhands/microagents/repo.md`, `AGENTS.md`, `AGENT.md` and
+`.cursorrules`; not the model-specific files, trigger-less skills or nested rules. `sync` prints a note.
 
 **Sources:** [Skills](https://docs.openhands.dev/overview/skills.md), [skill.py](https://github.com/OpenHands/software-agent-sdk/blob/main/openhands-sdk/openhands/sdk/skills/skill.py)
 
@@ -756,31 +768,53 @@ into every request is not stated (unverified).
 
 **Sources:** [Rules](https://docs.trae.ai/ide/rules), [Memories](https://docs.trae.ai/ide/memories), [Ignore files](https://docs.trae.ai/ide/ignore-files), [Codebase indexing](https://docs.trae.ai/ide/codebase-indexing)
 
+## Tabnine
+
+The IDE extensions run the Tabnine Agent. The CLI, built on Gemini CLI, gets only critical updates through
+2026-12-31; the Tabnine Plugin for OpenCode replaces it (see [OpenCode](#opencode)).
+
+**Loads automatically**
+- IDE agent: the Markdown files in `.tabnine/guidelines/` (subfolders unverified), as custom system prompts, and a
+  user-level `.tabnine` folder in the home directory (layout unverified); 500 lines per file are recommended.
+- Organization guidelines from the Admin Console, for every user and project, ahead of personal ones.
+- CLI: `TABNINE.md` at the root, above it and in subdirectories it works in; `~/.tabnine/agent/TABNINE.md`.
+
+**Keeping files out**
+- IDE agent: no ignore file is documented (unverified); Context Scoping steers which repositories serve as context.
+- CLI: search and listing respect `.tabnineignore` and `.gitignore`; explicit reads are not documented (unverified).
+
+**With cleandesk** (ID `tabnine`): `audit` lists `.tabnine/guidelines/**/*.md` and `TABNINE.md` at the root as
+always loaded; not the home folders, organization guidelines or other `TABNINE.md` files. `sync` prints a note and
+writes no `.tabnineignore`, since that file ends with the CLI.
+
+**Sources:** [Guidelines](https://docs.tabnine.com/main/getting-started/tabnine-agent/guidelines), [Migrating from Tabnine CLI](https://docs.tabnine.com/main/getting-started/tabnine-plugin-for-opencode/migrating-from-tabnine-cli.md), [documentation index](https://docs.tabnine.com/main/llms-full.txt)
+
 ## What cleandesk does not model yet
 
-`audit` reads the project root, Claude Code's parent directories and the home files named above. Not yet modeled:
+`audit` reads the project root, parent directories (Claude Code up to the filesystem root, OpenCode and Amp up to
+the home directory), the managed Claude Code files and the home files named above. Not yet modeled:
 
 - **Files loaded on demand**: subdirectory `CLAUDE.md`, nested `AGENTS.md` (Cursor, Copilot, Devin, Kilo,
   OpenCode, Amp, Goose, Augment, Factory, OpenHands, Trae, Warp), Gemini CLI's just-in-time loading, path-scoped
   rules. A file read in the middle of a session can add instruction text.
-- **Parent directories for other agents** (OpenCode and Amp up to the home directory, Antigravity up to the
-  repository root) and **first-match orders** beyond Zed, OpenCode, Kilo and Amp (Codex, Junie, Roo Code,
-  Continue, Warp, the Augment CLI), so `audit` can list a file that the agent skips.
+- **Other parent-directory files** (Antigravity up to the repository root; the `CLAUDE.md` and `AGENT.md`
+  fallbacks of OpenCode and Amp) and **first-match orders** beyond the instruction files of Codex, Zed, Roo Code,
+  Continue, Kilo, OpenCode, Amp and Warp (Junie, Roo Code's rule folders, the Augment CLI), so `audit` can list a
+  file that the agent skips.
 - **Memory of other tools**: Qwen Code (on by default), Gemini CLI, Codex, Copilot, Kilo, Goose, Kiro, Trae,
   Augment, Warp and legacy Windsurf.
 - **Other include syntaxes** (Kiro `#[[file:...]]`, Kilo `{file:...}`, Amp glob mentions) and **context named in
   configuration** (`instructions`, `context.fileName`, `CONTEXT_FILE_NAMES`, `context_paths`, `read:`, fallbacks).
 - **Skills of other agents** and **MCP tool descriptions**: `audit` reads only server names from `.mcp.json`,
   `.cursor/mcp.json`, `.vscode/mcp.json` and `.gemini/settings.json`, while tool descriptions load every session.
-- **Enterprise and organization settings**: the managed `CLAUDE.md`, Copilot organization instructions and content
-  exclusion, Cursor team rules, system-wide Devin and Amp files, Codex `requirements.toml`, Kiro managed settings.
+- **Enterprise and organization settings**: Copilot organization instructions and content exclusion, Cursor team
+  rules, Tabnine organization guidelines, system-wide Devin and Amp files, Codex `requirements.toml`, Kiro managed
+  settings.
 - **Read-deny settings that `sync` does not write**: Codex permission profiles, OpenCode and Kilo permissions, Qwen
   Code `permissions.deny`, Zed `private_files`, Factory `sandbox.filesystem.denyRead`, Devin Local permission
   rules, Kiro `permissions.yaml`, Amazon Q `fs_read.deniedPaths`, Copilot CLI `--deny-tool`. `sync` prints a note.
 - **Size limits** (Codex 32 KiB, Antigravity 24,000 bytes per file, Factory 80,000 characters, Augment's limits)
   and **differences between surfaces** (Copilot in VS Code, the CLI and the cloud; Cursor's terminal UI): `audit`
   estimates tokens without truncating, and credits the union of what the surfaces read.
-- **Agents not in the registry**: Tabnine, whose IDE agent reads `.tabnine/guidelines/` and whose CLI (`TABNINE.md`,
-  `.tabnineignore`) is deprecated after 2026-12-31 in favor of the Tabnine Plugin for OpenCode
-  ([guidelines](https://docs.tabnine.com/main/getting-started/tabnine-agent/guidelines),
-  [documentation index](https://docs.tabnine.com/main/llms-full.txt)); and Devin CLI as an agent of its own.
+- **Agents not in the registry**: Devin CLI as an agent of its own (the files it shares with Devin Desktop count
+  for Windsurf).

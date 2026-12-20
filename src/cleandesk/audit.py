@@ -102,11 +102,19 @@ def find_imports(text: str) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
     for match in _IMPORT_RE.finditer(masked):
         raw = match.group(1).rstrip(".,;:!?)")
+        if any(ch in raw for ch in "*?["):
+            continue  # a glob mention such as @docs/*.md, not an import
         explicit = raw.startswith(("./", "../", "~/", "/"))
         if not explicit and "." not in raw.rsplit("/", 1)[-1]:
             continue  # a mention (@user) or a package name (@scope/name), not a file
         out.append((index.line(match.start()), raw.replace("\\ ", " ")))
     return out
+
+
+def _note(entry: LoadedFile, finding: Finding) -> None:
+    """Add a finding once (imports can be followed again for new readers)."""
+    if finding not in entry.findings:
+        entry.findings.append(finding)
 
 
 def _safe_resolve(path: Path) -> Path | None:
@@ -270,7 +278,13 @@ class Auditor:
             return None
         existing = self._entries.get(resolved)
         if existing is not None:  # loaded another way too: count it once, for every reader
-            existing.agents = tuple(dict.fromkeys((*existing.agents, *agents)))
+            added = tuple(a for a in agents if a not in existing.agents)
+            existing.agents = (*existing.agents, *added)
+            importing = tuple(a for a in added if registry.IMPORT_DEPTH.get(a, 0) > depth)
+            if importing:  # new readers that follow imports: credit what they import too
+                known, _ = read_text(path, self.project.config.max_bytes)
+                if known is not None:
+                    self._follow_imports(existing, known, importing, depth)
             return None
         if text is None:
             text, reason = read_text(path, self.project.config.max_bytes)
@@ -306,9 +320,10 @@ class Auditor:
                 )
         self.report.files.append(entry)
         self._entries[resolved] = entry
-        importing = [a for a in agents if a in registry.IMPORT_DEPTH]
-        if importing and depth < max(registry.IMPORT_DEPTH[a] for a in importing):
-            self._follow_imports(entry, text, tuple(importing), depth)
+        # Follow imports one level deeper, for the agents whose import depth reaches it.
+        importing = tuple(a for a in agents if registry.IMPORT_DEPTH.get(a, 0) > depth)
+        if importing:
+            self._follow_imports(entry, text, importing, depth)
         return entry
 
     def _add_unreadable(
@@ -388,16 +403,14 @@ class Auditor:
                 candidate = base / raw
             target = _safe_resolve(candidate)
             if target is None:
-                entry.findings.append(Finding(line, "import", "import target not found", WARNING))
+                _note(entry, Finding(line, "import", "import target not found", WARNING))
                 continue
             rel = self._relative_to_root(target)
             if rel is not None and self.project.is_offdesk(rel):
-                entry.findings.append(
-                    Finding(line, "import", f"imports an off-desk path ({rel})", ERROR)
-                )
+                _note(entry, Finding(line, "import", f"imports an off-desk path ({rel})", ERROR))
                 continue
             if not target.is_file():
-                entry.findings.append(Finding(line, "import", "import target not found", WARNING))
+                _note(entry, Finding(line, "import", "import target not found", WARNING))
                 continue
             note = "" if rel is not None else "outside the project"
             self._add(

@@ -312,14 +312,15 @@ PROJECT_SOURCES: list[Source] = [
     Source(".claude/rules/**/*.md", ("claude", "amp"), paths_rule),
     Source("AGENTS.md", AGENTS_MD_READERS),
     Source("AGENTS.local.md", ("windsurf", "roo"), note="personal; keep it out of Git"),
-    Source("AGENT.md", ("windsurf", "openhands", "gemini-code-assist")),
-    Source("GEMINI.md", ("gemini", "gemini-code-assist", "copilot", "crush", "antigravity")),
+    Source("AGENT.md", ("windsurf", "openhands")),
+    Source("GEMINI.md", ("gemini", "copilot", "crush", "antigravity")),
     Source(".github/copilot-instructions.md", ("copilot", "crush")),
     Source(".github/instructions/**/*.instructions.md", ("copilot",), copilot_instructions),
     Source(".cursor/rules/**/*.mdc", ("cursor", "cline", "crush", "windsurf"), cursor_rule),
     Source(".cursorrules", ("cursor", "cline", "crush", "openhands"), note="legacy"),
     Source(".windsurf/rules/**/*.md", ("windsurf",), trigger_rule),
     Source(".windsurfrules", ("windsurf", "cline"), note="legacy"),
+    Source(".windsurf/global_rules.md", ("windsurf",), note="legacy"),
     Source(".devin/rules/**/*.md", ("windsurf",), trigger_rule),
     Source(".devin/global_rules.md", ("windsurf",)),
     Source(".junie/AGENTS.md", ("jetbrains",)),
@@ -364,6 +365,7 @@ FIRST_MATCH: dict[str, tuple[str, ...]] = {
     "opencode": ("AGENTS.md", "CLAUDE.md"),
     "amp": ("AGENTS.md", "AGENT.md", "CLAUDE.md"),
     "warp": ("WARP.md", "AGENTS.md"),
+    "gemini-code-assist": ("GEMINI.md", "AGENT.md"),
 }  # fmt: skip
 
 # The same, for files in the home directory.
@@ -422,6 +424,7 @@ HOME_SOURCES: list[Source] = [
     Source("~/.augment/user-guidelines.md", ("augment",)),
     Source("~/.qwen/QWEN.md", ("qwen",)),
     Source("~/.qwen/AGENTS.md", ("qwen",)),
+    Source("~/.tabnine/agent/TABNINE.md", ("tabnine",)),
 ]
 
 # Agents whose instruction files support ``@path`` imports, with the maximum import depth.

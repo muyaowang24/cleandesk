@@ -166,3 +166,10 @@ def test_copilot_paths() -> None:
 
     lines = ["restricted/", "/data/raw/", "*.pem", "docs/secret.md", "!keep.pem"]
     assert copilot_paths(lines) == ["**/restricted/**", "/data/raw/**", "*.pem", "/docs/secret.md"]
+
+
+def test_copilot_paths_for_existing_directories(make_tree: MakeTree) -> None:
+    from cleandesk.sync import copilot_paths
+
+    root = make_tree({"vault/a.md": "x"})
+    assert copilot_paths(["/vault"], root) == ["/vault/**"]
