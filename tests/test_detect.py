@@ -72,12 +72,16 @@ def test_personal_paths_and_emails() -> None:
     text = (
         f"see {personal_path()}\n"
         "generic /Users/you/project and /home/user/x\n"
-        "mail someone@university.edu\n"
+        "mail someone" + "@" + "university.edu\n"
         "noreply@example.com and 123+bot@users.noreply.github.com\n"
     )
     findings = find_personal(text)
     assert [(f.line, f.severity) for f in findings] == [(1, WARNING), (3, WARNING)]
     assert "jsmith" not in " ".join(f.message for f in findings)
+
+
+def test_escaped_newlines_and_file_names_are_not_emails() -> None:
+    assert find_personal("text = 'line\\n@notes.md' and user@readme.md\n") == []
 
 
 def test_html_comments_outside_fences() -> None:

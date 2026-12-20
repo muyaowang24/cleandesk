@@ -19,10 +19,15 @@ ASCII_SYMBOLS = {ERROR: "x", WARNING: "!", INFO: "i"}
 class Style:
     def __init__(self, stream: TextIO, color: bool | None = None) -> None:
         if color is None:
-            color = stream.isatty() and "NO_COLOR" not in os.environ
+            if os.environ.get("NO_COLOR"):
+                color = False
+            elif os.environ.get("FORCE_COLOR"):
+                color = True
+            else:
+                color = stream.isatty()
         self.color = color
         encoding = (getattr(stream, "encoding", None) or "").lower()
-        self.unicode = "utf" in encoding
+        self.unicode = "utf" in encoding if encoding else True
 
     def _wrap(self, code: str, text: str) -> str:
         return f"\033[{code}m{text}\033[0m" if self.color else text
@@ -54,11 +59,18 @@ class Style:
         return "·" if self.unicode else "-"
 
 
-def _agents_label(agents: tuple[str, ...], limit: int = 3) -> str:
-    names = [registry.agent_name(a) for a in agents]
-    if len(names) <= limit:
-        return ", ".join(names)
-    return ", ".join(names[:limit]) + f" +{len(names) - limit}"
+def _agents_label(agents: tuple[str, ...], width: int = 28) -> str:
+    """Short agent names that fit ``width`` characters, then "+N" for the rest."""
+    names = [registry.short_name(a) for a in agents]
+    shown: list[str] = []
+    for i, name in enumerate(names):
+        rest = len(names) - i - 1
+        candidate = ", ".join([*shown, name]) + (f" +{rest}" if rest else "")
+        if shown and len(candidate) > width:
+            break
+        shown.append(name)
+    hidden = len(names) - len(shown)
+    return ", ".join(shown) + (f" +{hidden}" if hidden else "")
 
 
 def _plural(n: int, word: str) -> str:
@@ -82,11 +94,11 @@ def print_audit(report: AuditReport, out: TextIO = sys.stdout, color: bool | Non
         tokens = f"{f.tokens:>7,}"
         note = f"  {s.dim(f.note)}" if f.note else ""
         when = "" if f.when == registry.ALWAYS else f"  {s.dim('(' + f.when + ')')}"
-        w(f"  {label:<{width}}  {f.scope:<8}  {_agents_label(f.agents):<34}{tokens}{when}{note}\n")
+        w(f"  {label:<{width}}  {f.scope:<8}  {_agents_label(f.agents):<28}{tokens}{when}{note}\n")
 
     w(f"\n{s.bold('Loaded at the start of every session')}\n")
     if always:
-        w(s.dim(f"  {'FILE':<{width}}  {'SCOPE':<8}  {'AGENTS':<34}{'TOKENS':>7}\n"))
+        w(s.dim(f"  {'FILE':<{width}}  {'SCOPE':<8}  {'AGENTS':<28}{'TOKENS':>7}\n"))
         for f in always:
             row(f)
     else:
@@ -101,7 +113,14 @@ def print_audit(report: AuditReport, out: TextIO = sys.stdout, color: bool | Non
         groups: dict[int, list[str]] = {}
         for agent, n in totals.items():
             groups.setdefault(n, []).append(agent)
-        parts = [f"{_agents_label(tuple(ids))} ~{n:,}" for n, ids in groups.items()]
+        items = list(groups.items())
+        parts = [f"{_agents_label(tuple(ids))} ~{n:,}" for n, ids in items[:4]]
+        rest = items[4:]
+        if rest:
+            count = sum(len(ids) for _, ids in rest)
+            low, high = rest[-1][0], rest[0][0]
+            span = f"~{high:,}" if low == high else f"~{low:,} to ~{high:,}"
+            parts.append(f"{count} more {span}")
         w(f"\n{s.bold('Tokens per session start:')} {f' {s.dot()} '.join(parts)}\n")
         w(s.dim("  (estimates: about 4 characters per token; models differ)\n"))
 
@@ -119,8 +138,8 @@ def print_audit(report: AuditReport, out: TextIO = sys.stdout, color: bool | Non
     notes: list[str] = []
     if report.documents_on_desk:
         notes.append(
-            f"{_plural(len(report.documents_on_desk), 'document')} (PDF, image, office) that "
-            "agents can open; keep them off-desk unless tasks need them"
+            f"{_plural(len(report.documents_on_desk), 'document')} (PDF, image, office) agents "
+            "can open: move them off-desk unless tasks need them"
         )
     for rel, servers in report.mcp_servers.items():
         notes.append(

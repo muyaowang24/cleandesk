@@ -165,11 +165,10 @@ def plan_sync(
     for target in chosen:
         agent = registry.AGENTS[target]
         if agent.ignore_file:
-            path = project.root / agent.ignore_file
-            old = _read(path)
-            plan.changes.append(
-                Change(agent.ignore_file, target, old, update_ignore_file(old, lines))
-            )
+            legacy = [f for f in agent.legacy_ignore if (project.root / f).is_file()]
+            for name in (agent.ignore_file, *legacy):
+                old = _read(project.root / name)
+                plan.changes.append(Change(name, target, old, update_ignore_file(old, lines)))
         elif target == "claude":
             paths, skipped = claude_rule_paths(project, lines)
             plan.skipped_patterns.extend(skipped)

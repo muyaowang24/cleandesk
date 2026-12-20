@@ -85,6 +85,20 @@ def test_deny_mode_and_notes(make_tree: MakeTree) -> None:
     assert any(n.startswith("OpenAI Codex") for n in plan.notes)
 
 
+def test_legacy_ignore_files_are_kept_in_step(make_tree: MakeTree) -> None:
+    root = make_tree({".agentignore": "restricted/\n", ".codeiumignore": "old/\n"})
+    plan = plan_sync(load(root), ["windsurf"])
+    assert [c.path for c in plan.changes] == [".devinignore", ".codeiumignore"]
+    assert plan.changes[1].new.startswith("old/\n")
+
+
+def test_agents_without_ignore_files_get_notes(make_tree: MakeTree) -> None:
+    root = make_tree({".agentignore": "restricted/\n"})
+    plan = plan_sync(load(root), ["qwen", "kiro"])
+    assert [c.path for c in plan.changes] == [".kiroignore"]
+    assert any("reads .agentignore itself" in n for n in plan.notes)
+
+
 def test_errors(make_tree: MakeTree) -> None:
     with pytest.raises(SyncError, match=r"no \.agentignore"):
         plan_sync(load(make_tree({"a": "x"})))

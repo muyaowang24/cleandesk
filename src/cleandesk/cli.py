@@ -227,13 +227,19 @@ def cmd_init(args: argparse.Namespace, out: TextIO) -> int:
 
 def cmd_agents(args: argparse.Namespace, out: TextIO) -> int:
     s = Style(out, _color(args))
-    width = max(len(a.name) for a in registry.AGENTS.values())
-    for agent in registry.AGENTS.values():
+    agents = list(registry.AGENTS.values())
+    name_w = max(len(a.name) for a in agents)
+    id_w = max(len(a.id) for a in agents)
+    writes = {a.id: a.ignore_file or "-" for a in agents} | {"claude": ".claude/settings.json"}
+    ignore_w = max(len(w) for w in writes.values())
+    out.write(s.dim(f"{'AGENT':<{name_w}}  {'ID':<{id_w}}  {'SYNC WRITES':<{ignore_w}}  LOADS\n"))
+    for agent in agents:
         files = [src.pattern for src in registry.PROJECT_SOURCES if agent.id in src.agents]
-        ignore = agent.ignore_file or "-"
+        if agent.id in registry.FIRST_MATCH:
+            files.append("first of: " + ", ".join(registry.FIRST_MATCH[agent.id]))
         out.write(
-            f"{s.bold(agent.name.ljust(width))}  {agent.id:<9} ignore: {ignore:<16} "
-            f"{s.dim(', '.join(files))}\n"
+            f"{s.bold(agent.name.ljust(name_w))}  {agent.id:<{id_w}}  "
+            f"{writes[agent.id]:<{ignore_w}}  {s.dim(', '.join(files))}\n"
         )
     return EXIT_OK
 

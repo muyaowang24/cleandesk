@@ -160,8 +160,15 @@ _HOME_RE = re.compile(
     r"(?:/Users/|/home/|[A-Za-z]:\\Users\\|[A-Za-z]:/Users/)([A-Za-z0-9._\-]+)", re.IGNORECASE
 )
 _EMAIL_RE = re.compile(
-    r"\b[A-Za-z0-9._%+\-]+@([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})\b"
+    r"(?<![\\\w.%+\-])[A-Za-z0-9._%+\-]+@([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.([A-Za-z]{2,}))\b"
 )
+# Top-level domains that are far more often file extensions (``user@notes.md`` in code or docs).
+_FILE_TLDS = frozenset(
+    {
+        "md", "mdc", "py", "txt", "json", "yaml", "yml", "toml", "js", "ts", "sh", "cfg", "ini",
+        "lock", "png", "jpg", "pdf", "csv", "rs", "go", "rb", "java", "html", "css", "xml", "tex",
+    }
+)  # fmt: skip
 _EMAIL_IGNORED_DOMAINS = re.compile(
     r"(?:^|\.)(?:example\.(?:com|org|net)|example|test|invalid|localhost|"
     r"users\.noreply\.github\.com|noreply\.github\.com)$",
@@ -180,7 +187,9 @@ def find_personal(text: str) -> list[Finding]:
         findings.append(Finding(line, "personal", "home-directory path with a user name", WARNING))
     for match in _EMAIL_RE.finditer(text):
         local = match.group(0).split("@", 1)[0].lower()
-        if _EMAIL_IGNORED_DOMAINS.search(match.group(1)) or local in {"noreply", "no-reply", "git"}:
+        if match.group(2).lower() in _FILE_TLDS or _EMAIL_IGNORED_DOMAINS.search(match.group(1)):
+            continue
+        if local in {"noreply", "no-reply", "git"}:
             continue
         line = text.count("\n", 0, match.start()) + 1
         findings.append(Finding(line, "personal", "e-mail address", WARNING))

@@ -127,7 +127,7 @@ class Auditor:
         self.terms = terms
         self.report = AuditReport(root=project.root, budget=project.config.budget)
         self.report.terms_source = terms.source if terms else None
-        self._seen: set[Path] = set()
+        self._entries: dict[Path, LoadedFile] = {}
         self._shared: set[str] | None = None
         self._shared_all = False
 
@@ -138,12 +138,22 @@ class Auditor:
         has_claude_md = any((root / name).is_file() for name in registry.CLAUDE_FILES)
         has_claude_md |= any(self._parent_claude_files())
 
+        found: dict[Path, tuple[set[str], registry.Classifier, str]] = {}
         for source in registry.PROJECT_SOURCES:
-            agents = source.agents
-            if source.pattern == "AGENTS.md" and not has_claude_md:
-                agents = (*agents, "claude")
             for path in self._glob(root, source.pattern):
-                self._add(path, "project", agents, source.classify, note=source.note)
+                agents, _, _ = found.setdefault(path, (set(), source.classify, source.note))
+                agents.update(source.agents)
+        for agent, names in registry.FIRST_MATCH.items():
+            first = next((root / n for n in names if (root / n).is_file()), None)
+            if first is not None:
+                found.setdefault(first, (set(), registry.always, ""))[0].add(agent)
+        agents_md = root / "AGENTS.md"
+        if not has_claude_md and agents_md in found:
+            found[agents_md][0].add("claude")
+        order = {agent_id: i for i, agent_id in enumerate(registry.AGENTS)}
+        for path, (agents, classify, note) in found.items():
+            ordered = tuple(sorted(agents, key=lambda a: order.get(a, len(order))))
+            self._add(path, "project", ordered, classify, note=note)
 
         if self.include_home:
             for path in self._parent_claude_files():
@@ -219,9 +229,10 @@ class Auditor:
         when: str | None = None,
     ) -> LoadedFile | None:
         resolved = path.resolve()
-        if resolved in self._seen:
+        existing = self._entries.get(resolved)
+        if existing is not None:  # loaded another way too: count it once, for every reader
+            existing.agents = tuple(dict.fromkeys((*existing.agents, *agents)))
             return None
-        self._seen.add(resolved)
         if text is None:
             text, _reason = read_text(path, self.project.config.max_bytes)
             if text is None:
@@ -247,11 +258,13 @@ class Auditor:
                     Finding(
                         0,
                         "terms",
-                        f"{entry.term_hits} term-list hit(s) in an auto-loaded file",
+                        f"{entry.term_hits} term-list hit{'s' if entry.term_hits != 1 else ''} "
+                        "in a file loaded every session",
                         ERROR,
                     )
                 )
         self.report.files.append(entry)
+        self._entries[resolved] = entry
         importing = [a for a in agents if a in registry.IMPORT_DEPTH]
         if importing and depth < max(registry.IMPORT_DEPTH[a] for a in importing):
             self._follow_imports(entry, text, tuple(importing), depth)
@@ -338,7 +351,7 @@ class Auditor:
             ("claude",),
             registry.always,
             text=head,
-            note="auto memory index (first 200 lines or 25 KB)",
+            note="memory index: first 200 lines or 25 KB",
         )
 
     def _add_skills(self, directory: Path, scope: str) -> None:
@@ -362,8 +375,7 @@ class Auditor:
                 ("claude",),
                 registry.always,
                 text=listing,
-                note=f"name and description load at start; body (~{estimate_tokens(body):,} "
-                "tokens) on use",
+                note=f"description only; body ~{estimate_tokens(body):,} tokens on use",
             )
 
     def _add_subagents(self, directory: Path, scope: str) -> None:
@@ -385,7 +397,7 @@ class Auditor:
                 ("claude",),
                 registry.always,
                 text=listing,
-                note="description loads at start",
+                note="description only",
             )
 
     def _read_mcp(self) -> None:
