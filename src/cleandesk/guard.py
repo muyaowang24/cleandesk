@@ -328,6 +328,27 @@ def _contains_offdesk(root: Path, cwd: Path, value: str, dirs: list[str]) -> boo
     return base.is_dir() and any((base / d).is_dir() for d in dirs)
 
 
+def check_grep(
+    tool_input: dict[str, Any], root: Path, cwd: Path, dirs: list[str]
+) -> tuple[str, str] | None:
+    """A content search over a folder that holds off-desk directories, without excluding them."""
+    if not dirs:
+        return None
+    path = tool_input.get("path")
+    value = path if isinstance(path, str) and path else "."
+    glob = tool_input.get("glob")
+    if isinstance(glob, str) and glob.startswith("!") and any(d in glob for d in dirs):
+        return None
+    if not _contains_offdesk(root, cwd, value, dirs):
+        return None
+    names = ", ".join(dirs)
+    return (
+        "deny",
+        f"this search would include off-desk paths ({names}). Search a narrower path, or pass "
+        f"glob '!{dirs[0]}/**' to exclude them",
+    )
+
+
 def evaluate(payload: dict[str, Any], env: dict[str, str]) -> dict[str, Any] | None:
     mode = env.get("CLEANDESK_GUARD", "ask").strip().lower()
     if mode == "off":
@@ -354,6 +375,8 @@ def evaluate(payload: dict[str, Any], env: dict[str, str]) -> dict[str, Any] | N
             if is_offdesk(patterns, rel, (root / rel).is_dir()):
                 found = ("ask", f"{rel} is off-desk (listed in {AGENTIGNORE})")
                 break
+        if found is None and tool == "Grep":
+            found = check_grep(tool_input, root, cwd, offdesk_dirs(lines))
     elif tool == "Bash":
         command = tool_input.get("command")
         if isinstance(command, str):
@@ -365,7 +388,7 @@ def evaluate(payload: dict[str, Any], env: dict[str, str]) -> dict[str, Any] | N
         kind = "deny"
     suffix = (
         " Ask the user for permission in this session first."
-        if kind == "deny" and "recursive" not in reason
+        if kind == "deny" and "is off-desk" in reason
         else ""
     )
     return decision(kind, f"cleandesk: {reason}.{suffix}")

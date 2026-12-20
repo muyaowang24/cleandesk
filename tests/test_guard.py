@@ -44,8 +44,20 @@ def test_file_tools(project: Path) -> None:
         kind(run(project, "Grep", {"pattern": "x", "path": str(project / "restricted")})) == "ask"
     )
     assert kind(run(project, "Read", {"file_path": str(project / "src/app.py")})) is None
-    assert kind(run(project, "Grep", {"pattern": "x", "path": str(project)})) is None
     assert kind(run(project, "Read", {"file_path": "/etc/hosts"})) is None
+
+
+def test_broad_content_searches_must_exclude_offdesk_dirs(project: Path) -> None:
+    assert kind(run(project, "Grep", {"pattern": "x"})) == "deny"
+    assert kind(run(project, "Grep", {"pattern": "x", "path": str(project)})) == "deny"
+    excluded = {"pattern": "x", "path": str(project), "glob": "!restricted/**"}
+    assert kind(run(project, "Grep", excluded)) is None
+    assert kind(run(project, "Grep", {"pattern": "x", "path": str(project / "src")})) is None
+    assert kind(run(project, "Glob", {"pattern": "**/*.md"})) is None  # names only
+    reason = run(project, "Grep", {"pattern": "x"})
+    assert reason is not None
+    text = reason["hookSpecificOutput"]["permissionDecisionReason"]
+    assert "!restricted/**" in text and "permission" not in text
 
 
 def test_modes(project: Path) -> None:
