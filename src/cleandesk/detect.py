@@ -70,9 +70,9 @@ def _is_visible_neighbor(ch: str) -> bool:
     return (ord(ch) > 0x7F and cat.startswith("L")) or cat == "So" or ord(ch) >= 0x1F000
 
 
-def find_invisible(text: str) -> list[Finding]:
-    """Invisible and bidirectional control characters, grouped into runs."""
-    findings: list[Finding] = []
+def _suspicious_runs(text: str) -> list[tuple[int, int]]:
+    """``(start, end)`` of each run of invisible characters that has no ordinary use."""
+    runs: list[tuple[int, int]] = []
     pos = 0
     for match in _INVISIBLE_RE.finditer(text):
         start = match.start()
@@ -83,10 +83,9 @@ def find_invisible(text: str) -> list[Finding]:
             end += 1
         pos = end
         run = text[start:end]
-        first = ord(run[0])
         before = text[start - 1] if start else ""
         after = text[end] if end < len(text) else ""
-        if first == 0xFEFF and start == 0 and len(run) == 1:
+        if ord(run[0]) == 0xFEFF and start == 0 and len(run) == 1:
             continue  # byte order mark at the start of a file
         if all(ord(c) in (0x200C, 0x200D) for c in run) and (
             _is_visible_neighbor(before) and _is_visible_neighbor(after)
@@ -94,6 +93,15 @@ def find_invisible(text: str) -> list[Finding]:
             continue  # joiners inside emoji sequences or non-Latin scripts
         if all(0xE0000 <= ord(c) <= 0xE007F for c in run) and before and ord(before) == _BLACK_FLAG:
             continue  # subdivision flag emoji
+        runs.append((start, end))
+    return runs
+
+
+def find_invisible(text: str) -> list[Finding]:
+    """Invisible and bidirectional control characters, grouped into runs."""
+    findings: list[Finding] = []
+    for start, end in _suspicious_runs(text):
+        run = text[start:end]
         line = text.count("\n", 0, start) + 1
         tags = sum(1 for c in run if 0xE0020 <= ord(c) <= 0xE007E)
         if tags >= 2:
@@ -105,6 +113,20 @@ def find_invisible(text: str) -> list[Finding]:
             message = f"{len(run)} invisible character{plural} ({'; '.join(names)}: {label})"
         findings.append(Finding(line, "invisible", message, ERROR))
     return findings
+
+
+def strip_invisible(text: str) -> tuple[str, int]:
+    """Remove the runs that :func:`find_invisible` reports; return the text and the count."""
+    runs = _suspicious_runs(text)
+    if not runs:
+        return text, 0
+    parts: list[str] = []
+    last = 0
+    for start, end in runs:
+        parts.append(text[last:start])
+        last = end
+    parts.append(text[last:])
+    return "".join(parts), sum(end - start for start, end in runs)
 
 
 _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [

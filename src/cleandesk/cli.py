@@ -9,7 +9,7 @@ from typing import TextIO
 
 from cleandesk import __version__, registry
 from cleandesk.audit import audit
-from cleandesk.detect import ERROR, WARNING
+from cleandesk.detect import ERROR, WARNING, strip_invisible
 from cleandesk.guard import main as guard_main
 from cleandesk.project import AGENTIGNORE, ConfigError, Project
 from cleandesk.report import Style, audit_json, dump_json, print_audit, print_scan, scan_json
@@ -218,11 +218,52 @@ def cmd_init(args: argparse.Namespace, out: TextIO) -> int:
             out.write(s.green(f"wrote {path}\n"))
         for note in sync_plan.notes:
             out.write(s.dim(f"note: {note}\n"))
+        if not sync_plan.changes and not sync_plan.notes:
+            out.write(
+                s.yellow(
+                    "note: no agents detected, so no agent settings were written; run "
+                    "`cleandesk sync --target claude` (or another id from `cleandesk agents`)\n"
+                )
+            )
     out.write(
         "\nNext: move originals the tasks do not need into "
         f"{args.dir}/, then run `cleandesk audit`.\n"
     )
     return EXIT_OK
+
+
+def _inside(project: Project, path: Path) -> bool:
+    return not project.rel(path).startswith("..")
+
+
+def cmd_strip(args: argparse.Namespace, out: TextIO) -> int:
+    project = _project(args)
+    s = Style(out, _color(args))
+    if args.files:
+        paths = [Path(f) if Path(f).is_absolute() else Path.cwd() / f for f in args.files]
+    else:
+        report = audit(project, include_home=False)
+        paths = [f.path for f in report.files if _inside(project, f.path)]
+    found = 0
+    for path in paths:
+        label = project.rel(path) if _inside(project, path) else str(path)
+        try:
+            text = path.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            out.write(s.dim(f"skipped {label}: not readable as UTF-8 text\n"))
+            continue
+        cleaned, count = strip_invisible(text)
+        if not count:
+            continue
+        found += count
+        if args.check:
+            out.write(s.red(f"{label}: {count} invisible character(s)\n"))
+        else:
+            path.write_bytes(cleaned.encode("utf-8"))
+            out.write(s.green(f"removed {count} invisible character(s) from {label}\n"))
+    if not found:
+        out.write(s.green("no invisible characters found\n"))
+    return EXIT_FINDINGS if found and args.check else EXIT_OK
 
 
 def cmd_agents(args: argparse.Namespace, out: TextIO) -> int:
@@ -349,6 +390,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-sync", action="store_true", help="do not run sync afterwards")
     p.add_argument("--dry-run", action="store_true", help="show the changes without writing")
     p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser(
+        "strip",
+        parents=[common],
+        help="remove invisible characters from instruction files",
+        description="Remove the invisible and bidirectional characters that `audit` reports from "
+        "the given files, or from the project's auto-loaded files. Only counts are printed, never "
+        "the characters or what they encode. With --check, report without changing anything.",
+    )
+    p.add_argument("files", nargs="*", help="files to clean (default: auto-loaded project files)")
+    p.add_argument("--check", action="store_true", help="exit 1 if anything would be removed")
+    p.set_defaults(func=cmd_strip)
 
     p = sub.add_parser("agents", parents=[common], help="list supported agents and their files")
     p.set_defaults(func=cmd_agents)
