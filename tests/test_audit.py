@@ -19,11 +19,13 @@ def test_find_imports_skips_code_and_mentions() -> None:
         "`@not/this.md`\n"
         "```\n@nor/this.md\n```\n"
         "Spaces: @Design\\ Docs/x.md\n"
+        "Packages: @next/swc and @scope/name-core, but @./local/README\n"
     )
     assert find_imports(text) == [
         (1, "docs/style.md"),
         (1, "~/.claude/extra.md"),
         (7, "Design Docs/x.md"),
+        (8, "./local/README"),
     ]
 
 

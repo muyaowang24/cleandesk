@@ -100,8 +100,9 @@ def find_imports(text: str) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
     for match in _IMPORT_RE.finditer(masked):
         raw = match.group(1).rstrip(".,;:!?)")
-        if "/" not in raw and "." not in raw and not raw.startswith("~"):
-            continue  # an @mention such as @user, not a path
+        explicit = raw.startswith(("./", "../", "~/", "/"))
+        if not explicit and "." not in raw.rsplit("/", 1)[-1]:
+            continue  # a mention (@user) or a package name (@scope/name), not a file
         line = masked.count("\n", 0, match.start()) + 1
         out.append((line, raw.replace("\\ ", " ")))
     return out

@@ -41,7 +41,7 @@ def cmd_audit(args: argparse.Namespace, out: TextIO) -> int:
     if args.json:
         dump_json(audit_json(report), out)
     else:
-        print_audit(report, out, _color(args))
+        print_audit(report, out, _color(args), verbose=args.verbose)
     failing = report.count(ERROR) + (report.count(WARNING) if args.strict else 0)
     return EXIT_FINDINGS if failing else EXIT_OK
 
@@ -272,6 +272,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--budget", type=int, metavar="TOKENS", help="error above this many tokens")
     p.add_argument("--strict", action="store_true", help="fail on warnings too")
+    p.add_argument("--verbose", action="store_true", help="list every conditional file")
     p.add_argument("--terms", metavar="FILE", help="term list (default: restricted/terms.txt)")
     p.set_defaults(func=cmd_audit)
 

@@ -77,7 +77,16 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-def print_audit(report: AuditReport, out: TextIO = sys.stdout, color: bool | None = None) -> None:
+MAX_CONDITIONAL_ROWS = 8
+
+
+def print_audit(
+    report: AuditReport,
+    out: TextIO = sys.stdout,
+    color: bool | None = None,
+    *,
+    verbose: bool = False,
+) -> None:
     s = Style(out, color)
     w = out.write
     w(f"{s.bold('cleandesk audit')} {s.dot()} {report.root}\n")
@@ -105,8 +114,13 @@ def print_audit(report: AuditReport, out: TextIO = sys.stdout, color: bool | Non
         w(s.dim("  nothing found\n"))
     if other:
         w(f"\n{s.bold('Loaded only when relevant or when asked')}\n")
-        for f in other:
+        shown = other if verbose else sorted(other, key=lambda f: -f.tokens)[:MAX_CONDITIONAL_ROWS]
+        for f in shown:
             row(f)
+        hidden = [f for f in other if f not in shown]
+        if hidden:
+            total = sum(f.tokens for f in hidden)
+            w(s.dim(f"  ... {len(hidden)} more ({total:,} tokens); --verbose lists them\n"))
 
     totals = report.always_tokens()
     if totals:
