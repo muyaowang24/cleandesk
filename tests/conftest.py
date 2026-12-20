@@ -17,8 +17,8 @@ def write_tree(root: Path, files: dict[str, str | bytes]) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         if isinstance(content, bytes):
             path.write_bytes(content)
-        else:
-            path.write_text(content, encoding="utf-8")
+        else:  # exact bytes on every platform: no newline translation on Windows
+            path.write_text(content, encoding="utf-8", newline="")
 
 
 @pytest.fixture
