@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: muyaowang24/cleandesk@v0.1.0
+      - uses: muyaowang24/cleandesk@v0.1.1
         with:
           args: --strict
           # Optional: keep the term list out of the repository and pass it as a secret.
