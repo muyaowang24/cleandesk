@@ -5,7 +5,9 @@ description: Move a project to the three-tier layout (always loaded, working fil
 
 # Migrate a project to a clean desk
 
-Commit before you start and after each step that changes files.
+Commit before you start and after each step that changes files. This skill needs the cleandesk command-line
+tool: if `cleandesk --version` fails, stop and tell the user that https://github.com/muyaowang24/cleandesk
+explains how to install it. Do not download or install anything yourself.
 
 1. Check. The working tree is clean (`git status`). Run `cleandesk audit`, and `cleandesk scan` if a term
    list exists, to get counts per file. Do not open files just to look at them.

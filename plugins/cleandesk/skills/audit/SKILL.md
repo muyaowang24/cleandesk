@@ -8,9 +8,9 @@ description: Audit what this project loads into Claude's context (CLAUDE.md file
 Goal: everything that loads at session start is needed, small and safe.
 
 1. Run the audit and read its report, not the files:
-   - `cleandesk audit` if installed; otherwise
-     `uvx --from git+https://github.com/muyaowang24/cleandesk@v0.1.0 cleandesk audit`
-     or `pipx run --spec git+https://github.com/muyaowang24/cleandesk@v0.1.0 cleandesk audit`.
+   - `cleandesk audit`, if the cleandesk command-line tool is installed. If it is not, do not download or
+     install anything: tell the user the tool is optional and that https://github.com/muyaowang24/cleandesk
+     explains how to install it, then continue without it.
    - Without the CLI, list the files yourself: `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md` and
      `.claude/rules/*.md` here; `CLAUDE.md` in parent directories; `~/.claude/CLAUDE.md` and
      `~/.claude/rules/`; skill descriptions. Size them with `wc -c` (about 4 characters per token).

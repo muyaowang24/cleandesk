@@ -67,18 +67,16 @@ def test_skills_have_short_matching_front_matter() -> None:
         assert body.strip()
 
 
-def test_launchers_run_the_release_that_matches_the_plugin() -> None:
-    """The Claude plugin directory asks for launchers pinned to an exact version."""
-    refs = [
-        ref
+def test_skills_plugin_downloads_nothing() -> None:
+    """The directory refuses set-up steps that download and run code without a pinned checksum."""
+    pattern = re.compile(r"\b(?:uvx|pipx|npx|pip install|curl|wget)\b|git\+https", re.IGNORECASE)
+    hits = [
+        f"{path.relative_to(PLUGIN)}:{number}"
         for path in sorted(PLUGIN.rglob("*.md"))
-        for ref in re.findall(
-            r"git\+https://github\.com/muyaowang24/cleandesk(@[^\s`'\")]+)?",
-            path.read_text(encoding="utf-8"),
-        )
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if pattern.search(line)
     ]
-    assert refs
-    assert all(ref == f"@v{__version__}" for ref in refs), refs
+    assert not hits, hits
 
 
 def test_skills_plugin_stays_eligible_for_the_directory() -> None:
