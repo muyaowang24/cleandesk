@@ -96,7 +96,7 @@ directory, which accepts hooks only from verified organizations.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/muyaowang24/cleandesk
-    rev: v0.1.0
+    rev: v0.1.1
     hooks:
       - id: cleandesk-check
 ```
@@ -104,7 +104,7 @@ repos:
 ```yaml
 # .github/workflows/cleandesk.yml (job steps)
 - uses: actions/checkout@v7
-- uses: muyaowang24/cleandesk@v0.1.0
+- uses: muyaowang24/cleandesk@v0.1.1
   with:
     args: --strict
     terms: ${{ secrets.CLEANDESK_TERMS }}   # optional: the term list, kept out of the repository

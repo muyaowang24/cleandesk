@@ -1,6 +1,6 @@
 {
   "name": "cleandesk-guard",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Asks before Claude Code reads, edits or searches paths listed in .agentignore, and stops content searches that would sweep through them. Part of cleandesk.",
   "author": {
     "name": "Muyao Wang"

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-23
+
+The `cleandesk` plugin is now skills only and downloads nothing, so it can be listed in the Claude
+plugin directory; the guard hook is its own plugin. New logo, and the README leads with the false-positive
+problem.
+
 ### Changed
 
 - New logo and plugin icon: an AI sparkle lights the one page a task needs, while the other files stay in the
@@ -60,5 +66,6 @@ First public release.
 - Documentation: guide, agent reference with sources, evidence, false positives, cases, CLI
   reference and FAQ.
 
-[Unreleased]: https://github.com/muyaowang24/cleandesk/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/muyaowang24/cleandesk/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/muyaowang24/cleandesk/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/muyaowang24/cleandesk/releases/tag/v0.1.0

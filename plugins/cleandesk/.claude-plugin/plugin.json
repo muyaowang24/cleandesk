@@ -1,7 +1,7 @@
 {
   "name": "cleandesk",
   "displayName": "cleandesk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Fewer false safety flags and wasted tokens: see what Claude Code loads into every session, and keep what the task doesn't need out of context.",
   "author": {
     "name": "Muyao Wang"
