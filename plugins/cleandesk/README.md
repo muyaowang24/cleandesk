@@ -31,11 +31,9 @@ sweep through restricted folders.
 ## What it runs, reads and downloads
 
 - **No hooks, scripts or servers.** The plugin is three skills: instructions that Claude follows.
-- **The cleandesk command-line tool.** The skills have Claude run `cleandesk`, which reads project files and
-  prints a report. `init`, `sync` and `strip` change files only when you ask for them, and the `migrate` skill
-  asks before touching files outside the project. If the tool is not installed, the skills run this plugin's
-  own release through uvx or pipx
-  (`uvx --from git+https://github.com/muyaowang24/cleandesk@v0.1.0 cleandesk audit`), which downloads it from
-  github.com and its build tool from pypi.org.
-- **Nothing is sent anywhere.** No telemetry and no accounts; apart from those downloads, nothing leaves your
-  machine.
+- **The cleandesk command-line tool, if you install it.** The skills have Claude run `cleandesk`, which reads
+  project files and prints a report. `init`, `sync` and `strip` change files only when you ask for them, and the
+  `migrate` skill asks before touching files outside the project. The plugin never downloads or installs
+  anything: the [project page](https://github.com/muyaowang24/cleandesk#quickstart) explains how to install the
+  tool. Without it, the `audit` skill lists the files by hand, and the `migrate` skill stops and says so.
+- **Nothing is sent anywhere.** No telemetry, no accounts and no downloads; nothing leaves your machine.

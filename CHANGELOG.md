@@ -10,9 +10,10 @@ All notable changes to this project are documented here. The format follows
 
 - New logo and plugin icon: an AI sparkle lights the one page a task needs, while the other files stay in the
   dark. The social preview image uses it too.
-- The plugin's skills run the cleandesk release that matches the plugin version (`@v0.1.0`) instead of
-  the latest commit, and the plugin README says what the plugin runs, reads and downloads, as the
-  Claude plugin directory asks.
+- The plugin's skills no longer download the cleandesk command-line tool: when it is not installed, they
+  point to the project page (the audit skill then lists files by hand), and the plugin README says what the
+  plugin runs and reads. The Claude plugin directory refuses set-up steps that download and run code
+  without a pinned checksum.
 - The README opens with the problem most users meet first: legitimate work flagged by a safety check, or
   moved to an earlier model, over files the agent loaded on its own.
 - The social preview image leads with the same message: fewer false safety flags, fewer wasted tokens.
